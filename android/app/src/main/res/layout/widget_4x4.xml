@@ -17,7 +17,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="15dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -32,13 +32,24 @@
                 android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/widget_title"
-                    android:layout_width="match_parent"
+                    android:id="@+id/widget_badge"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
+                    android:text="CLASSFLOW"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="Урок"
-                    android:textSize="16.5sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -65,8 +76,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
-                android:text="—"
-                android:textSize="18sp"
+                android:text="Готово"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
@@ -92,10 +103,8 @@
         <LinearLayout
             android:id="@+id/widget_lessons_list"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:orientation="vertical" />
     </LinearLayout>
 </FrameLayout>

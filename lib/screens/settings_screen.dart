@@ -54,6 +54,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _sysPromptCtrl;
   String _loadedProfileId = '';
 
+  int _resetNonce = 0;
+
   @override
   void initState() {
     super.initState();
@@ -480,6 +482,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     Expanded(
                       child: TextFormField(
+                        key: ValueKey('bell-$_resetNonce'),
                         initialValue: s.bellStartTime,
                         decoration:
                             const InputDecoration(labelText: '1 урок (ЧЧ:ММ)'),
@@ -871,6 +874,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: 'Данные и профиль',
               children: [
                 TextFormField(
+                  key: ValueKey('title-$_resetNonce'),
                   initialValue: s.appTitle,
                   decoration:
                       const InputDecoration(labelText: 'Название приложения'),
@@ -879,6 +883,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  key: ValueKey('nick-$_resetNonce'),
                   initialValue: s.nickname,
                   decoration:
                       const InputDecoration(labelText: 'Ваше имя / никнейм'),
@@ -928,6 +933,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onPressed: () {
                                 Navigator.pop(ctx);
                                 widget.onResetAll();
+                                setState(() {
+                                  _resetNonce++;
+                                  _sysPromptCtrl.text =
+                                      const AppSettings().aiSystemPrompt;
+                                });
+                                _syncControllersFromProfile();
                               },
                               child: const Text('Сбросить'),
                             ),

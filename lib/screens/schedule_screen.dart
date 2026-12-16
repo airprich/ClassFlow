@@ -41,6 +41,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         (today != null && activeDays.contains(today)) ? today : activeDays.first;
   }
 
+  @override
+  void didUpdateWidget(covariant ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final activeDays = widget.settings.studyDays;
+    if (activeDays.isNotEmpty && !activeDays.contains(_selectedDay)) {
+      _selectedDay = activeDays.first;
+    }
+  }
+
   void _openLessonDialog({LessonItem? existing}) {
     final dayLessons = widget.schedule[_selectedDay] ?? [];
     final nextNum = existing?.number ??
@@ -248,7 +257,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
     const pad = kCardPadding;
     final live =

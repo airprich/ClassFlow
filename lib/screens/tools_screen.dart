@@ -57,8 +57,25 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   @override
+  void dispose() {
+    _aCtrl.dispose();
+    _bCtrl.dispose();
+    _cCtrl.dispose();
+    _linACtrl.dispose();
+    _linBCtrl.dispose();
+    _pctXCtrl.dispose();
+    _pctYCtrl.dispose();
+    _propACtrl.dispose();
+    _propBCtrl.dispose();
+    _propCCtrl.dispose();
+    _avgCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
     return Column(
       children: [

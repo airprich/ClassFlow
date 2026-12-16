@@ -28,7 +28,8 @@ class _GamesScreenState extends State<GamesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
     return Column(
       children: [
@@ -314,7 +315,8 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
@@ -386,12 +388,18 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
                             ),
                             child: val == 0
                                 ? null
-                                : Text(
-                                    '$val',
-                                    style: TextStyle(
-                                      fontSize: val >= 1000 ? 18 : 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
+                                : Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '$val',
+                                        style: TextStyle(
+                                          fontSize: val >= 1000 ? 18 : 22,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
                                     ),
                                   ),
                           );
@@ -658,7 +666,8 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
     var flags = 0;
     for (final row in _board) {
@@ -670,7 +679,11 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
               width: 132,
@@ -688,15 +701,19 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
                 },
               ),
             ),
-            const Spacer(),
-            FilterChip(
-              selected: _flagMode,
-              label: Text(_flagMode ? 'Флаг 🚩' : 'Копать'),
-              onSelected: (v) => setState(() => _flagMode = v),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilterChip(
+                  selected: _flagMode,
+                  label: Text(_flagMode ? 'Флаг 🚩' : 'Копать'),
+                  onSelected: (v) => setState(() => _flagMode = v),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filled(
+                    onPressed: _resetGame, icon: const Icon(Icons.refresh)),
+              ],
             ),
-            const SizedBox(width: 6),
-            IconButton.filled(
-                onPressed: _resetGame, icon: const Icon(Icons.refresh)),
           ],
         ),
         const SizedBox(height: 8),
@@ -744,22 +761,28 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
                         borderRadius: BorderRadius.circular(5),
                         border: Border.all(color: p.borderSubtle),
                       ),
-                      child: cell.isOpen
-                          ? (cell.isMine
-                              ? const Text('💣', style: TextStyle(fontSize: 14))
-                              : (cell.adjacent > 0
-                                  ? Text(
-                                      '${cell.adjacent}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                        color: _mineNumColor(cell.adjacent),
-                                      ),
-                                    )
-                                  : null))
-                          : (cell.isFlagged
-                              ? const Text('🚩', style: TextStyle(fontSize: 13))
-                              : null),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: cell.isOpen
+                              ? (cell.isMine
+                                  ? const Text('💣', style: TextStyle(fontSize: 14))
+                                  : (cell.adjacent > 0
+                                      ? Text(
+                                          '${cell.adjacent}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                            color: _mineNumColor(cell.adjacent),
+                                          ),
+                                        )
+                                      : null))
+                              : (cell.isFlagged
+                                  ? const Text('🚩', style: TextStyle(fontSize: 13))
+                                  : null),
+                        ),
+                      ),
                     ),
                   );
                 },

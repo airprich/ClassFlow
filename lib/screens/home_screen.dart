@@ -53,7 +53,8 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(settings);
+    final p = activePalette(settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final live = computeLiveScheduleStatus(now, schedule, bells);
     final todayKey = getTodayWeekdayKey(now);
     final hwTargetDay = todayKey ?? WeekdayKey.mon;

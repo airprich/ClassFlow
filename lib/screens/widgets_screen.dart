@@ -75,7 +75,8 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = widget.settings.themeSettings;
-    final pal = activePalette(widget.settings);
+    final pal = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final spec = specForWidget(s, pal);
     final live = computeLiveScheduleStatus(
       DateTime.now(),

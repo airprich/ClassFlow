@@ -56,6 +56,13 @@ object WidgetUpdater {
         val isBreak = status.kind == "break"
 
         val accentOrBreak = if (isBreak) 0xFF10B981.toInt() else spec.accent
+        val badgeText = when (status.kind) {
+            "lesson" -> "ИДЁТ УРОК"
+            "break" -> "ПЕРЕМЕНА"
+            "before" -> "СКОРО УРОК"
+            "weekend" -> "ВЫХОДНОЙ"
+            else -> "ДЕНЬ ЗАВЕРШЁН"
+        }
 
         for (id in ids) {
             val opts = mgr.getAppWidgetOptions(id)
@@ -88,8 +95,13 @@ object WidgetUpdater {
 
             val ts = theme.textScale
 
-            // Title & Subtitle
-            val titleText = if (kind == "2x2" || kind == "4x2" || kind == "4x4") {
+            if (kind != "lock") {
+                rv.setTextViewText(R.id.widget_badge, badgeText)
+                rv.setTextColor(R.id.widget_badge, accentOrBreak)
+                rv.setTextViewTextSize(R.id.widget_badge, TypedValue.COMPLEX_UNIT_SP, 10.5f * ts)
+            }
+
+            val titleText = if (kind != "lock") {
                 "${status.title}$roomSuffix"
             } else {
                 status.title
@@ -105,7 +117,7 @@ object WidgetUpdater {
             rv.setTextViewTextSize(
                 R.id.widget_title,
                 TypedValue.COMPLEX_UNIT_SP,
-                (if (kind == "2x2") 14.5f else if (kind == "lock") 15f else 16.5f) * ts
+                (if (kind == "2x2") 15.5f else if (kind == "lock") 14.5f else 17f) * ts
             )
 
             rv.setTextViewText(R.id.widget_sub, subText)
@@ -116,7 +128,6 @@ object WidgetUpdater {
                 (if (kind == "2x2" || kind == "lock") 11.5f else 12f) * ts
             )
 
-            // Progress & Next lesson (for 2x2, 4x2, 4x4)
             if (kind != "lock") {
                 if (theme.showProgress && !isIdle) {
                     rv.setViewVisibility(R.id.widget_progress, View.VISIBLE)
@@ -142,7 +153,6 @@ object WidgetUpdater {
                 }
             }
 
-            // Timer vs Idle
             if (status.remainingMs > 0L) {
                 rv.setViewVisibility(R.id.widget_timer, View.VISIBLE)
                 rv.setViewVisibility(R.id.widget_idle_text, View.GONE)
@@ -158,16 +168,15 @@ object WidgetUpdater {
                 rv.setTextViewTextSize(
                     R.id.widget_timer,
                     TypedValue.COMPLEX_UNIT_SP,
-                    (if (kind == "2x2") 28f else if (kind == "lock") 22f else 25f) * ts
+                    (if (kind == "2x2") 26f else if (kind == "lock") 21f else 24f) * ts
                 )
             } else {
                 rv.setViewVisibility(R.id.widget_timer, View.GONE)
                 rv.setViewVisibility(R.id.widget_idle_text, View.VISIBLE)
-                rv.setTextViewText(R.id.widget_idle_text, if (isIdle) "✓" else "—")
+                rv.setTextViewText(R.id.widget_idle_text, "Готово")
                 rv.setTextColor(R.id.widget_idle_text, accentOrBreak)
             }
 
-            // 4x4: all lessons of the day
             if (kind == "4x4") {
                 rv.removeAllViews(R.id.widget_lessons_list)
                 for (lesson in status.todayLessons) {
@@ -177,7 +186,7 @@ object WidgetUpdater {
                     row.setTextViewTextSize(R.id.row_num, TypedValue.COMPLEX_UNIT_SP, 12f * ts)
 
                     val rowSubj = if (theme.showRoom && lesson.room.isNotEmpty()) {
-                        "${lesson.subject} (${lesson.room})"
+                        "${lesson.subject} · ${lesson.room}"
                     } else {
                         lesson.subject
                     }
@@ -185,7 +194,7 @@ object WidgetUpdater {
                     row.setTextColor(R.id.row_subject, spec.textColor)
                     row.setTextViewTextSize(R.id.row_subject, TypedValue.COMPLEX_UNIT_SP, 12.5f * ts)
 
-                    row.setTextViewText(R.id.row_time, lesson.startTime)
+                    row.setTextViewText(R.id.row_time, "${lesson.startTime}–${lesson.endTime}")
                     row.setTextColor(R.id.row_time, spec.mutedColor)
                     row.setTextViewTextSize(R.id.row_time, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
 
