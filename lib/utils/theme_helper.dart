@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../models/classflow_models.dart';
-import '../models/theme_settings.dart';
 import '../theme/palettes.dart';
 
 const double kCardPadding = 16.0;

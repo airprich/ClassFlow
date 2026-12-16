@@ -603,7 +603,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fontFamily: activeFamily,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: p.text,
+                  color: p.onBg,
                 ),
               ),
               const SizedBox(height: 4),
@@ -630,7 +630,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: p.text,
+                  color: p.onBg,
                 ),
               ),
               const SizedBox(height: 10),
@@ -667,7 +667,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: p.text,
+                  color: p.onBg,
                 ),
               ),
               const SizedBox(height: 6),
