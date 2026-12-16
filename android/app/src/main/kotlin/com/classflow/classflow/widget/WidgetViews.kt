@@ -5,206 +5,498 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.os.Build
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.TypefaceSpan
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.classflow.classflow.MainActivity
 import com.classflow.classflow.R
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.min
+
+class WideModel(
+    val date: String,
+    val title: String,
+    val remainLabel: String,
+    val remainSeconds: Long?,
+    val nextLabel: String,
+    val nextTitle: String,
+    val nextWhen: String,
+    val hasNext: Boolean
+) {
+    companion object {
+        fun from(state: WClassState, isEn: Boolean): WideModel {
+            val loc = if (isEn) Locale.ENGLISH else Locale.forLanguageTag("ru")
+            val fmt = SimpleDateFormat("EEE, d MMMM", loc)
+            val date = fmt.format(Calendar.getInstance().time).replaceFirstChar { it.uppercase() }
+            val n = state.next
+            val title: String
+            val label: String
+            var secs: Long? = null
+            var card: WLesson? = n
+            when (state.phase) {
+                WidgetPhase.BEFORE -> {
+                    title = n?.subject ?: if (isEn) "Soon" else "Скоро урок"
+                    label = if (isEn) "Starts in:" else "До начала:"
+                    secs = state.secondsLeft
+                    card = if (n == null) null else state.todayLessons.firstOrNull { it.startSec > n.startSec }
+                }
+                WidgetPhase.LESSON -> {
+                    title = state.current?.subject ?: ""
+                    label = if (isEn) "Ends in:" else "До конца:"
+                    secs = state.secondsLeft
+                }
+                WidgetPhase.BREAK -> {
+                    title = if (isEn) "Break" else "Перемена"
+                    label = if (isEn) "Ends in:" else "До конца:"
+                    secs = state.secondsLeft
+                }
+                WidgetPhase.DONE -> {
+                    title = if (isEn) "Classes are over" else "Уроки закончились"
+                    label = ""
+                }
+                WidgetPhase.NO_LESSONS -> {
+                    title = if (isEn) "No classes today" else "Сегодня уроков нет"
+                    label = ""
+                }
+            }
+            val whenText = if (card == null) "" else when {
+                state.nextDayOffset == 0 -> card.startTime
+                state.nextDayOffset == 1 -> if (isEn) "tomorrow ${card.startTime}" else "завтра ${card.startTime}"
+                else -> "${state.nextDayName} ${card.startTime}"
+            }
+            return WideModel(
+                date = date,
+                title = title,
+                remainLabel = label,
+                remainSeconds = secs,
+                nextLabel = if (isEn) "Next:" else "Следующий:",
+                nextTitle = card?.subject ?: "",
+                nextWhen = whenText,
+                hasNext = card != null
+            )
+        }
+    }
+}
 
 object WidgetUpdater {
     fun updateAll(context: Context) {
         val mgr = AppWidgetManager.getInstance(context)
-        val status = WidgetEngine.computeStatus(context)
-        val theme = WidgetEngine.loadTheme(context)
-        val spec = StyleArt.specFor(theme.style, theme.bgMode, theme.alpha, theme.textColor)
+        val look = WidgetEngine.loadLook(context)
+        val isEn = look.language == "en"
+        val state = WidgetEngine.computeState(context, isEn)
 
-        updateProvider(context, mgr, Widget2x2::class.java, R.layout.widget_2x2, "2x2", status, theme, spec)
-        updateProvider(context, mgr, Widget4x2::class.java, R.layout.widget_4x2, "4x2", status, theme, spec)
-        updateProvider(context, mgr, Widget4x4::class.java, R.layout.widget_4x4, "4x4", status, theme, spec)
-        updateProvider(context, mgr, WidgetLock::class.java, R.layout.widget_lock, "lock", status, theme, spec)
-
-        WidgetEngine.scheduleBoundaryUpdate(context, status.nextBoundaryMs)
+        val providers = listOf(
+            Widget2x2::class.java,
+            Widget4x2::class.java,
+            Widget4x4::class.java,
+            WidgetLock::class.java
+        )
+        for (cls in providers) {
+            val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
+            for (id in ids) {
+                val dims = dimsFor(mgr, id, cls)
+                mgr.updateAppWidget(id, WidgetViews.build(context, cls, state, look, dims))
+            }
+        }
+        WidgetEngine.scheduleBoundaryUpdate(context, state.nextBoundaryMs)
     }
 
-    private fun updateProvider(
+    private fun dimsFor(mgr: AppWidgetManager, id: Int, cls: Class<*>): WidgetDims {
+        val o = mgr.getAppWidgetOptions(id)
+        val minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val maxW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        val minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        val maxH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        if (minW > 0 && maxW > 0 && minH > 0 && maxH > 0) {
+            return WidgetDims((minW + maxW) / 2f, (minH + maxH) / 2f)
+        }
+        return when (cls) {
+            Widget4x2::class.java -> WidgetDims(320f, 150f)
+            Widget4x4::class.java -> WidgetDims(320f, 320f)
+            WidgetLock::class.java -> WidgetDims(160f, 70f)
+            else -> WidgetDims(150f, 150f)
+        }
+    }
+}
+
+object WidgetViews {
+
+    private class TV(val id: Int, val sp: Float, val primary: Boolean)
+
+    private val TINY = listOf(
+        TV(R.id.w_chip, 12f, false),
+        TV(R.id.w_title, 17f, true),
+        TV(R.id.w_chrono, 30f, true),
+        TV(R.id.w_idle, 30f, true),
+        TV(R.id.w_caption, 11f, false)
+    )
+
+    private val LOCK = listOf(
+        TV(R.id.w_chip, 10f, false),
+        TV(R.id.w_title, 15f, true),
+        TV(R.id.w_chrono, 24f, true),
+        TV(R.id.w_idle, 24f, true),
+        TV(R.id.w_caption, 11f, false)
+    )
+
+    private val WIDE = listOf(
+        TV(R.id.w_chip, 12f, false),
+        TV(R.id.w_title, 20f, true),
+        TV(R.id.w_sub, 12f, false),
+        TV(R.id.w_chrono, 34f, true),
+        TV(R.id.w_idle, 34f, true),
+        TV(R.id.w_caption, 11f, false),
+        TV(R.id.w_next, 13f, true)
+    )
+
+    private val BIG = listOf(
+        TV(R.id.w_chip, 13f, false),
+        TV(R.id.w_dayend, 12f, false),
+        TV(R.id.w_title, 26f, true),
+        TV(R.id.w_sub, 13f, false),
+        TV(R.id.w_chrono, 52f, true),
+        TV(R.id.w_idle, 52f, true),
+        TV(R.id.w_caption, 12f, false),
+        TV(R.id.w_next_label, 12f, false),
+        TV(R.id.w_next_title, 18f, true),
+        TV(R.id.w_next_when, 12f, false),
+        TV(R.id.w_list, 13f, true)
+    )
+
+    fun build(
         context: Context,
-        mgr: AppWidgetManager,
-        cls: Class<*>,
-        layoutId: Int,
-        kind: String,
-        status: WStatus,
-        theme: WThemeConfig,
-        spec: WidgetStyleSpec
-    ) {
-        val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
-        if (ids.isEmpty()) return
-
-        val density = context.resources.displayMetrics.density
-        val cornerRadiusPx = context.resources.getDimension(R.dimen.widget_radius)
-
-        val launchIntent = Intent(context, MainActivity::class.java)
-        val pendingLaunch = PendingIntent.getActivity(
-            context, 0, launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val roomSuffix = if (theme.showRoom && status.room.isNotEmpty()) " · ${status.room}" else ""
-        val isIdle = status.kind == "after" || status.kind == "weekend"
-        val isBreak = status.kind == "break"
-
-        val isEn = theme.language == "en"
-        val accentOrBreak = if (isBreak) 0xFF10B981.toInt() else spec.accent
-        val badgeText = when (status.kind) {
-            "lesson" -> if (isEn) "IN CLASS" else "ИДЁТ УРОК"
-            "break" -> if (isEn) "BREAK" else "ПЕРЕМЕНА"
-            "before" -> if (isEn) "SOON" else "СКОРО УРОК"
-            "weekend" -> if (isEn) "DAY OFF" else "ВЫХОДНОЙ"
-            else -> if (isEn) "ALL DONE" else "ДЕНЬ ЗАВЕРШЁН"
+        provider: Class<*>,
+        state: WClassState,
+        look: WidgetLook,
+        dims: WidgetDims
+    ): RemoteViews {
+        val isEn = look.language == "en"
+        val size = when (provider) {
+            Widget4x2::class.java -> 1
+            Widget4x4::class.java -> 2
+            WidgetLock::class.java -> 3
+            else -> 0
         }
 
-        for (id in ids) {
-            val opts = mgr.getAppWidgetOptions(id)
-            val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            val maxW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-            val minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-            val maxH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-            val (widthDp, heightDp) = if (minW > 0 && maxW > 0 && minH > 0 && maxH > 0) {
-                ((minW + maxW) / 2f).coerceAtLeast(80f) to ((minH + maxH) / 2f).coerceAtLeast(48f)
-            } else {
-                when (kind) {
-                    "2x2" -> 150f to 150f
-                    "4x4" -> 320f to 320f
-                    "lock" -> 160f to 70f
-                    else -> 320f to 150f
-                }
-            }
+        if (size == 1 && look.style != NativeWidgetStyle.CLASSIC) {
+            return buildWide(context, WideModel.from(state, isEn), look, dims)
+        }
 
-            val bgBitmap = StyleArt.renderBackground(
-                style = theme.style,
-                spec = spec,
-                widthPx = (widthDp * density).toInt(),
-                heightPx = (heightDp * density).toInt(),
-                cornerRadiusPx = cornerRadiusPx,
-                density = density
+        val layout = intArrayOf(R.layout.widget_2x2, R.layout.widget_4x2, R.layout.widget_4x4, R.layout.widget_lock)[size]
+        val v = RemoteViews(context.packageName, layout)
+
+        val active = state.phase == WidgetPhase.BEFORE ||
+            state.phase == WidgetPhase.LESSON ||
+            state.phase == WidgetPhase.BREAK
+
+        val chip: String
+        val title: String
+        val caption: String
+        val colorA: Int
+        val colorB: Int
+        when (state.phase) {
+            WidgetPhase.BEFORE -> {
+                chip = if (isEn) "Waiting" else "Ожидание"
+                title = state.next?.subject ?: if (isEn) "Soon" else "Скоро урок"
+                caption = if (isEn) "until class starts" else "до начала урока"
+                colorA = look.beforeA
+                colorB = look.beforeB
+            }
+            WidgetPhase.LESSON -> {
+                chip = if (isEn) "Lesson ${state.current?.number ?: ""}" else "Урок ${state.current?.number ?: ""}"
+                title = state.current?.subject ?: ""
+                caption = if (isEn) "until class ends" else "до конца урока"
+                colorA = look.lessonA
+                colorB = look.lessonB
+            }
+            WidgetPhase.BREAK -> {
+                chip = if (isEn) "Break" else "Перемена"
+                title = if (isEn) "Break" else "Перемена"
+                caption = if (isEn) "until break ends" else "до конца перемены"
+                colorA = look.breakA
+                colorB = look.breakB
+            }
+            WidgetPhase.DONE -> {
+                chip = if (isEn) "Done" else "Завершено"
+                title = if (isEn) "Classes are over" else "Уроки закончились"
+                caption = if (isEn) "All done today" else "На сегодня всё"
+                colorA = look.idleA
+                colorB = look.idleB
+            }
+            WidgetPhase.NO_LESSONS -> {
+                chip = if (isEn) "Free" else "Свободно"
+                title = if (isEn) "No classes today" else "Сегодня уроков нет"
+                caption = if (isEn) "Enjoy your day" else "Можно отдыхать"
+                colorA = look.idleA
+                colorB = look.idleB
+            }
+        }
+
+        val bg = if (look.style == NativeWidgetStyle.CLASSIC) {
+            WidgetBackground.render(dims, look, colorA, colorB)
+        } else {
+            StyleArt.background(look.style, dims, look.alpha, RightKind.NONE, false)
+        }
+        v.setImageViewBitmap(R.id.w_bg, bg)
+
+        val secondary = (look.textColor and 0x00FFFFFF) or (0xCC shl 24)
+        val fields = when (size) {
+            1 -> WIDE
+            2 -> BIG
+            3 -> LOCK
+            else -> TINY
+        }
+        for (t in fields) {
+            v.setTextViewTextSize(t.id, TypedValue.COMPLEX_UNIT_SP, t.sp * look.textScale)
+            v.setTextColor(t.id, if (t.primary) look.textColor else secondary)
+        }
+
+        val family = StyleSpecs.of(look.style).family.takeIf { look.style != NativeWidgetStyle.CLASSIC }
+            ?: look.fontFamily
+        text(v, R.id.w_chip, chip, family)
+        text(v, R.id.w_title, title, family)
+        text(v, R.id.w_caption, caption, family)
+
+        if (active) {
+            v.setViewVisibility(R.id.w_chrono, View.VISIBLE)
+            v.setViewVisibility(R.id.w_idle, View.GONE)
+            countdown(v, R.id.w_chrono, state.secondsLeft)
+        } else {
+            v.setViewVisibility(R.id.w_chrono, View.GONE)
+            v.setViewVisibility(R.id.w_idle, View.VISIBLE)
+            text(v, R.id.w_idle, if (state.phase == WidgetPhase.DONE) "✓" else "—", family)
+        }
+
+        val subText = subLineText(state, isEn)
+        val nextText = nextLineText(state, isEn)
+
+        if (size == 1 || size == 2) {
+            text(v, R.id.w_sub, subText, family)
+            val progress = (state.progress * 1000f).toInt()
+            v.setProgressBar(R.id.w_progress, 1000, progress, false)
+            v.setProgressBar(R.id.w_progress_dark, 1000, progress, false)
+            v.setViewVisibility(R.id.w_progress, if (look.darkContent) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.w_progress_dark, if (look.darkContent) View.VISIBLE else View.GONE)
+        }
+
+        if (size == 1) {
+            text(
+                v,
+                R.id.w_next,
+                nextText ?: if (isEn) "No upcoming classes" else "В ближайшие дни уроков нет",
+                family
             )
+        }
 
-            val rv = RemoteViews(context.packageName, layoutId)
-            rv.setOnClickPendingIntent(R.id.widget_root, pendingLaunch)
-            rv.setImageViewBitmap(R.id.widget_bg, bgBitmap)
-
-            val ts = theme.textScale
-
-            if (kind != "lock") {
-                rv.setTextViewText(R.id.widget_badge, badgeText)
-                rv.setTextColor(R.id.widget_badge, accentOrBreak)
-                rv.setTextViewTextSize(R.id.widget_badge, TypedValue.COMPLEX_UNIT_SP, 10.5f * ts)
-            }
-
-            val titleText = if (kind != "lock") {
-                "${status.title}$roomSuffix"
-            } else {
-                status.title
-            }
-            val subText = if (kind == "lock") {
-                "${status.subtitle}$roomSuffix"
-            } else {
-                status.subtitle
-            }
-
-            rv.setTextViewText(R.id.widget_title, titleText)
-            rv.setTextColor(R.id.widget_title, spec.textColor)
-            rv.setTextViewTextSize(
-                R.id.widget_title,
-                TypedValue.COMPLEX_UNIT_SP,
-                (if (kind == "2x2") 15.5f else if (kind == "lock") 14.5f else 17f) * ts
+        if (size == 2) {
+            text(
+                v,
+                R.id.w_dayend,
+                if (active && state.dayEnd != null) {
+                    if (isEn) "Ends at ${state.dayEnd}" else "Конец уроков ${state.dayEnd}"
+                } else "",
+                family
             )
-
-            rv.setTextViewText(R.id.widget_sub, subText)
-            rv.setTextColor(R.id.widget_sub, spec.mutedColor)
-            rv.setTextViewTextSize(
-                R.id.widget_sub,
-                TypedValue.COMPLEX_UNIT_SP,
-                (if (kind == "2x2" || kind == "lock") 11.5f else 12f) * ts
-            )
-
-            if (kind != "lock") {
-                if (theme.showProgress && !isIdle) {
-                    rv.setViewVisibility(R.id.widget_progress, View.VISIBLE)
-                    rv.setProgressBar(R.id.widget_progress, 100, status.progress, false)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        rv.setColorStateList(
-                            R.id.widget_progress,
-                            "setProgressTintList",
-                            ColorStateList.valueOf(accentOrBreak)
-                        )
-                    }
+            text(
+                v,
+                R.id.w_next_label,
+                if (state.phase == WidgetPhase.BEFORE) {
+                    if (isEn) "First class" else "Первый урок"
                 } else {
-                    rv.setViewVisibility(R.id.widget_progress, View.GONE)
+                    if (isEn) "Next class" else "Следующий урок"
+                },
+                family
+            )
+            val n = state.next
+            if (n != null) {
+                text(v, R.id.w_next_title, n.subject, family)
+                val whenStr = when (state.nextDayOffset) {
+                    0 -> if (isEn) "Today, ${n.startTime}–${n.endTime}" else "Сегодня, ${n.startTime}–${n.endTime}"
+                    1 -> if (isEn) "Tomorrow, ${n.startTime}–${n.endTime}" else "Завтра, ${n.startTime}–${n.endTime}"
+                    else -> "${state.nextDayName}, ${n.startTime}–${n.endTime}"
                 }
-
-                if (theme.showNext && status.nextLabel.isNotEmpty()) {
-                    rv.setViewVisibility(R.id.widget_next, View.VISIBLE)
-                    rv.setTextViewText(R.id.widget_next, status.nextLabel)
-                    rv.setTextColor(R.id.widget_next, spec.mutedColor)
-                    rv.setTextViewTextSize(R.id.widget_next, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
-                } else {
-                    rv.setViewVisibility(R.id.widget_next, View.GONE)
-                }
-            }
-
-            if (status.remainingMs > 0L) {
-                rv.setViewVisibility(R.id.widget_timer, View.VISIBLE)
-                rv.setViewVisibility(R.id.widget_idle_text, View.GONE)
-                val target = SystemClock.elapsedRealtime() + status.remainingMs
-                rv.setChronometer(R.id.widget_timer, target, null, true)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    rv.setChronometerCountDown(R.id.widget_timer, true)
-                }
-                rv.setTextColor(
-                    R.id.widget_timer,
-                    if (kind == "lock" || isBreak) accentOrBreak else spec.textColor
-                )
-                rv.setTextViewTextSize(
-                    R.id.widget_timer,
-                    TypedValue.COMPLEX_UNIT_SP,
-                    (if (kind == "2x2") 26f else if (kind == "lock") 21f else 24f) * ts
-                )
+                text(v, R.id.w_next_when, whenStr, family)
             } else {
-                rv.setViewVisibility(R.id.widget_timer, View.GONE)
-                rv.setViewVisibility(R.id.widget_idle_text, View.VISIBLE)
-                rv.setTextViewText(R.id.widget_idle_text, if (isEn) "Done" else "Готово")
-                rv.setTextColor(R.id.widget_idle_text, accentOrBreak)
+                text(v, R.id.w_next_title, if (isEn) "No classes" else "Уроков нет", family)
+                text(v, R.id.w_next_when, if (isEn) "Next few days" else "В ближайшие дни", family)
             }
+            text(v, R.id.w_list, todayList(state.todayLessons, isEn), family)
+        }
 
-            if (kind == "4x4") {
-                rv.removeAllViews(R.id.widget_lessons_list)
-                for (lesson in status.todayLessons) {
-                    val row = RemoteViews(context.packageName, R.layout.widget_4x4_row)
-                    row.setTextViewText(R.id.row_num, "${lesson.number}.")
-                    row.setTextColor(R.id.row_num, accentOrBreak)
-                    row.setTextViewTextSize(R.id.row_num, TypedValue.COMPLEX_UNIT_SP, 12f * ts)
+        v.setOnClickPendingIntent(R.id.w_root, openApp(context))
+        return v
+    }
 
-                    val rowSubj = if (theme.showRoom && lesson.room.isNotEmpty()) {
-                        "${lesson.subject} · ${lesson.room}"
-                    } else {
-                        lesson.subject
-                    }
-                    row.setTextViewText(R.id.row_subject, rowSubj)
-                    row.setTextColor(R.id.row_subject, spec.textColor)
-                    row.setTextViewTextSize(R.id.row_subject, TypedValue.COMPLEX_UNIT_SP, 12.5f * ts)
+    fun buildWide(
+        context: Context,
+        m: WideModel,
+        look: WidgetLook,
+        dims: WidgetDims
+    ): RemoteViews {
+        val spec = StyleSpecs.of(look.style).recolored(look.customText)
+        val v = RemoteViews(context.packageName, R.layout.widget_4x2_style)
+        val density = context.resources.displayMetrics.density
+        val fit = min(dims.heightDp / 150f, dims.widthDp / 320f).coerceIn(0.6f, 1f)
+        val sc = look.textScale * fit
+        val family = spec.family ?: look.fontFamily
+        val timer = m.remainSeconds != null
+        val secs = m.remainSeconds ?: 0L
 
-                    row.setTextViewText(R.id.row_time, "${lesson.startTime}–${lesson.endTime}")
-                    row.setTextColor(R.id.row_time, spec.mutedColor)
-                    row.setTextViewTextSize(R.id.row_time, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
+        val rightKind = when (spec.right) {
+            RightKind.NEXT -> if (m.hasNext) RightKind.NEXT else RightKind.NONE
+            RightKind.REMAIN -> if (timer) RightKind.REMAIN else RightKind.NONE
+            RightKind.REMAIN_LOW -> if (timer) RightKind.REMAIN_LOW else RightKind.NONE
+            RightKind.NONE -> RightKind.NONE
+        }
 
-                    rv.addView(R.id.widget_lessons_list, row)
-                }
+        v.setImageViewBitmap(
+            R.id.w_bg,
+            StyleArt.background(look.style, dims, look.alpha, rightKind, spec.bottomRow)
+        )
+
+        fun size(id: Int, sp: Float) {
+            v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp * sc)
+        }
+
+        fun vis(on: Boolean): Int = if (on) View.VISIBLE else View.GONE
+
+        size(R.id.w_date, 12f)
+        v.setTextColor(R.id.w_date, spec.sub)
+        text(v, R.id.w_date, m.date, family)
+
+        val clocks = intArrayOf(R.id.w_clock, R.id.w_clock_mono, R.id.w_clock_serif)
+        for (i in clocks.indices) {
+            v.setViewVisibility(clocks[i], vis(i == spec.clockFace))
+            size(clocks[i], 36f)
+            v.setTextColor(clocks[i], spec.clock)
+        }
+
+        size(R.id.w_title, 15f)
+        v.setTextColor(R.id.w_title, spec.title)
+        text(v, R.id.w_title, m.title, family)
+        v.setInt(R.id.w_title, "setBackgroundResource", spec.chipRes)
+        val ph = if (spec.chipRes != 0) (10f * density).toInt() else 0
+        val pv = if (spec.chipRes != 0) (2f * density).toInt() else 0
+        v.setViewPadding(R.id.w_title, ph, pv, ph, pv)
+
+        v.setViewVisibility(R.id.w_remain_row, vis(spec.leftRemain && timer))
+        size(R.id.w_caption, 12f)
+        v.setTextColor(R.id.w_caption, spec.sub)
+        text(v, R.id.w_caption, m.remainLabel, family)
+        countdown(v, R.id.w_chrono, secs)
+        size(R.id.w_chrono, 14f)
+        v.setTextColor(R.id.w_chrono, spec.text)
+
+        v.setViewVisibility(R.id.w_bottom_row, vis(spec.bottomRow))
+        v.setViewVisibility(R.id.w_bottom_remain, vis(spec.bottomRow && timer))
+        size(R.id.w_b_caption, 12f)
+        v.setTextColor(R.id.w_b_caption, spec.sub)
+        text(v, R.id.w_b_caption, m.remainLabel, family)
+        countdown(v, R.id.w_b_chrono, secs)
+        size(R.id.w_b_chrono, 14f)
+        v.setTextColor(R.id.w_b_chrono, spec.text)
+        size(R.id.w_next_line, 12f)
+        v.setTextColor(R.id.w_next_line, spec.text)
+        text(
+            v,
+            R.id.w_next_line,
+            if (m.hasNext) "${m.nextLabel} ${m.nextTitle} • ${m.nextWhen}" else "",
+            family
+        )
+
+        v.setViewVisibility(R.id.w_next_card, vis(rightKind == RightKind.NEXT))
+        size(R.id.w_next_label, 11f)
+        v.setTextColor(R.id.w_next_label, spec.sub)
+        text(v, R.id.w_next_label, m.nextLabel, family)
+        size(R.id.w_next_title, 16f)
+        v.setTextColor(R.id.w_next_title, spec.text)
+        text(v, R.id.w_next_title, m.nextTitle, family)
+        size(R.id.w_next_when, 15f)
+        v.setTextColor(R.id.w_next_when, spec.text)
+        text(v, R.id.w_next_when, if (m.nextWhen.isEmpty()) "" else "${m.nextWhen}  ›", family)
+
+        v.setViewVisibility(R.id.w_remain_card, vis(rightKind == RightKind.REMAIN))
+        size(R.id.w_rc_label, 11f)
+        v.setTextColor(R.id.w_rc_label, spec.sub)
+        text(v, R.id.w_rc_label, m.remainLabel.trimEnd(':'), family)
+        countdown(v, R.id.w_rc_chrono, secs)
+        size(R.id.w_rc_chrono, 22f)
+        v.setTextColor(R.id.w_rc_chrono, spec.text)
+
+        v.setViewVisibility(R.id.w_remain_low, vis(rightKind == RightKind.REMAIN_LOW))
+        countdown(v, R.id.w_rl_chrono, secs)
+        size(R.id.w_rl_chrono, 20f)
+        v.setTextColor(R.id.w_rl_chrono, spec.text)
+
+        v.setOnClickPendingIntent(R.id.w_root, openApp(context))
+        return v
+    }
+
+    private fun subLineText(state: WClassState, isEn: Boolean): String {
+        return when (state.phase) {
+            WidgetPhase.BEFORE -> state.next?.let {
+                if (isEn) "Starts at ${it.startTime}" else "Начало в ${it.startTime}"
+            } ?: ""
+            WidgetPhase.LESSON -> {
+                val min = ((state.secondsLeft + 59L) / 60L).coerceAtLeast(1L)
+                if (isEn) "$min min left" else "До конца $min мин"
             }
+            WidgetPhase.BREAK, WidgetPhase.DONE, WidgetPhase.NO_LESSONS ->
+                nextLineText(state, isEn) ?: ""
+        }
+    }
 
-            mgr.updateAppWidget(id, rv)
+    private fun nextLineText(state: WClassState, isEn: Boolean): String? {
+        val n = state.next ?: return null
+        return when (state.nextDayOffset) {
+            0 -> {
+                val min = ((state.secondsToNext + 59L) / 60L).coerceAtLeast(1L)
+                if (isEn) "Next: ${n.subject} in $min min" else "Следующий — ${n.subject} через $min мин"
+            }
+            1 -> if (isEn) "Next: ${n.subject} tomorrow at ${n.startTime}" else "Следующий — ${n.subject} завтра в ${n.startTime}"
+            else -> if (isEn) "Next: ${n.subject} (${state.nextDayName}) at ${n.startTime}" else "Следующий — ${n.subject} (${state.nextDayName}) в ${n.startTime}"
+        }
+    }
+
+    private fun countdown(v: RemoteViews, id: Int, secondsLeft: Long) {
+        val left = secondsLeft.coerceAtLeast(0L)
+        v.setChronometerCountDown(id, true)
+        v.setChronometer(id, SystemClock.elapsedRealtime() + left * 1000L, null, true)
+    }
+
+    private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun text(v: RemoteViews, id: Int, value: String, family: String?) {
+        if (family == null || value.isEmpty()) {
+            v.setTextViewText(id, value)
+        } else {
+            val span = SpannableString(value)
+            span.setSpan(TypefaceSpan(family), 0, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            v.setTextViewText(id, span)
+        }
+    }
+
+    private fun todayList(today: List<WLesson>, isEn: Boolean): String {
+        if (today.isEmpty()) return if (isEn) "No classes today" else "Сегодня уроков нет"
+        val cal = Calendar.getInstance()
+        val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
+            cal.get(Calendar.MINUTE) * 60 +
+            cal.get(Calendar.SECOND)
+        return today.take(7).joinToString("\n") { s ->
+            val current = nowSec in s.startSec until s.endSec
+            val mark = if (current) "▸" else "  "
+            "$mark ${s.number}. ${s.subject}  ${s.startTime}"
         }
     }
 }

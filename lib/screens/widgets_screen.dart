@@ -32,6 +32,22 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   static const _channel = MethodChannel('com.classflow.app/widgets');
 
   int _previewSizeIndex = 1; // 0: 2x2, 1: 4x2, 2: 4x4, 3: 2x1 Лок
+  Uint8List? _nativeArtBytes;
+  String _nativeArtKey = '';
+
+  static const _nativeStyles = [
+    WidgetStyle.classic,
+    WidgetStyle.neon,
+    WidgetStyle.glass,
+    WidgetStyle.minimal,
+    WidgetStyle.cyber,
+    WidgetStyle.nature,
+    WidgetStyle.liquid,
+    WidgetStyle.darkFantasy,
+    WidgetStyle.retro,
+    WidgetStyle.elegant,
+    WidgetStyle.space,
+  ];
 
   static const _sizeTypes = ['2x2', '4x2', '4x4', 'lock'];
   static const _sizeLabels = ['2×2', '4×2', '4×4', '2×1'];
@@ -82,6 +98,55 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _loadNativePreviewArt();
+  }
+
+  @override
+  void didUpdateWidget(covariant WidgetsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.themeSettings.widgetStyle !=
+            widget.settings.themeSettings.widgetStyle ||
+        oldWidget.settings.themeSettings.widgetAlpha !=
+            widget.settings.themeSettings.widgetAlpha) {
+      _loadNativePreviewArt();
+    }
+  }
+
+  Future<void> _loadNativePreviewArt() async {
+    final ts = widget.settings.themeSettings;
+    if (ts.widgetStyle == WidgetStyle.classic) {
+      if (mounted && _nativeArtBytes != null) {
+        setState(() {
+          _nativeArtBytes = null;
+          _nativeArtKey = '';
+        });
+      }
+      return;
+    }
+    final key = '${ts.widgetStyle.name}-${ts.widgetAlpha.toStringAsFixed(2)}';
+    if (key == _nativeArtKey) return;
+    try {
+      final bytes = await _channel.invokeMethod<Uint8List>(
+        'renderWidgetStyleArt',
+        {
+          'style': ts.widgetStyle.name,
+          'alpha': ts.widgetAlpha,
+          'widthDp': 320.0,
+          'heightDp': 150.0,
+        },
+      );
+      if (mounted && bytes != null) {
+        setState(() {
+          _nativeArtBytes = bytes;
+          _nativeArtKey = key;
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = widget.settings.themeSettings;
     final l = widget.settings.l10n;
@@ -120,6 +185,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
               appSettings: widget.settings,
               spec: spec,
               live: live,
+              nativeArtBytes: _nativeArtBytes,
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -146,10 +212,10 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
               height: 42,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: WidgetStyle.values.length,
+                itemCount: _nativeStyles.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, i) {
-                  final st = WidgetStyle.values[i];
+                  final st = _nativeStyles[i];
                   final sel = s.widgetStyle == st;
                   return InkWell(
                     borderRadius: BorderRadius.circular(50),
@@ -351,12 +417,63 @@ class _LiveWidgetPreview extends StatelessWidget {
     required this.appSettings,
     required this.spec,
     required this.live,
+    required this.nativeArtBytes,
   });
 
   final int sizeIndex;
   final AppSettings appSettings;
   final WidgetVisualSpec spec;
   final LiveScheduleStatus live;
+  final Uint8List? nativeArtBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNativePreviewArt();
+  }
+
+  @override
+  void didUpdateWidget(covariant WidgetsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.themeSettings.widgetStyle !=
+            widget.settings.themeSettings.widgetStyle ||
+        oldWidget.settings.themeSettings.widgetAlpha !=
+            widget.settings.themeSettings.widgetAlpha) {
+      _loadNativePreviewArt();
+    }
+  }
+
+  Future<void> _loadNativePreviewArt() async {
+    final ts = widget.settings.themeSettings;
+    if (ts.widgetStyle == WidgetStyle.classic) {
+      if (mounted && _nativeArtBytes != null) {
+        setState(() {
+          _nativeArtBytes = null;
+          _nativeArtKey = '';
+        });
+      }
+      return;
+    }
+    final key = '${ts.widgetStyle.name}-${ts.widgetAlpha.toStringAsFixed(2)}';
+    if (key == _nativeArtKey) return;
+    try {
+      final bytes = await _channel.invokeMethod<Uint8List>(
+        'renderWidgetStyleArt',
+        {
+          'style': ts.widgetStyle.name,
+          'alpha': ts.widgetAlpha,
+          'widthDp': 320.0,
+          'heightDp': 150.0,
+        },
+      );
+      if (mounted && bytes != null) {
+        setState(() {
+          _nativeArtBytes = bytes;
+          _nativeArtKey = key;
+        });
+      }
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -381,12 +498,22 @@ class _LiveWidgetPreview extends StatelessWidget {
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [spec.bgA, spec.bgB],
-          ),
-          border: Border.all(color: spec.borderColor, width: 1.0),
+          gradient: nativeArtBytes == null
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [spec.bgA, spec.bgB],
+                )
+              : null,
+          image: nativeArtBytes != null
+              ? DecorationImage(
+                  image: MemoryImage(nativeArtBytes!),
+                  fit: BoxFit.fill,
+                )
+              : null,
+          border: nativeArtBytes == null
+              ? Border.all(color: spec.borderColor, width: 1.0)
+              : null,
         ),
         child: switch (sizeIndex) {
           // 2x1

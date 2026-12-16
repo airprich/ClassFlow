@@ -17,15 +17,20 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import com.googlecode.tesseract.android.TessBaseAPI
+import com.classflow.classflow.widget.NativeWidgetStyle
+import com.classflow.classflow.widget.StyleArt
+import com.classflow.classflow.widget.StyleSpecs
 import com.classflow.classflow.widget.Widget2x2
 import com.classflow.classflow.widget.Widget4x2
 import com.classflow.classflow.widget.Widget4x4
+import com.classflow.classflow.widget.WidgetDims
 import com.classflow.classflow.widget.WidgetEngine
 import com.classflow.classflow.widget.WidgetLock
 import com.classflow.classflow.widget.WidgetUpdater
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -119,6 +124,19 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }.start()
+                    }
+                    "renderWidgetStyleArt" -> {
+                        val styleId = call.argument<String>("style") ?: "neon"
+                        val alpha = ((call.argument<Double>("alpha") ?: 1.0) * 255.0).toInt().coerceIn(0, 255)
+                        val wDp = (call.argument<Double>("widthDp") ?: 320.0).toFloat()
+                        val hDp = (call.argument<Double>("heightDp") ?: 150.0).toFloat()
+                        val style = NativeWidgetStyle.fromId(styleId)
+                        val spec = StyleSpecs.of(style)
+                        val bmp = StyleArt.background(style, WidgetDims(wDp, hDp), alpha, spec.right, spec.bottomRow)
+                        val baos = ByteArrayOutputStream()
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                        bmp.recycle()
+                        result.success(baos.toByteArray())
                     }
                     else -> result.notImplemented()
                 }

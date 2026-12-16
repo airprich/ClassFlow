@@ -132,9 +132,21 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
       for (final entry in _schedule.entries) {
         schedMap[entry.key.name] = entry.value.map((e) => e.toJson()).toList();
       }
+      final p = activePalette(_settings);
       final themeMap = _settings.themeSettings.toJson()
         ..['appShowRoom'] = _settings.showRoom
-        ..['appLanguage'] = _settings.language.name;
+        ..['appLanguage'] = _settings.language.name
+        ..['appDark'] = p.dark
+        ..['appOnBg'] = p.onBg.toARGB32()
+        ..['appSurfaceSolid'] = p.surfaceSolid.toARGB32()
+        ..['appLessonA'] = p.lessonA.toARGB32()
+        ..['appLessonB'] = p.lessonB.toARGB32()
+        ..['appBreakA'] = p.breakA.toARGB32()
+        ..['appBreakB'] = p.breakB.toARGB32()
+        ..['appBeforeA'] = p.beforeA.toARGB32()
+        ..['appBeforeB'] = p.beforeB.toARGB32()
+        ..['appIdleA'] = p.idleA.toARGB32()
+        ..['appIdleB'] = p.idleB.toARGB32();
       await _widgetChannel.invokeMethod<void>('syncData', {
         'scheduleJson': jsonEncode(schedMap),
         'bellsJson': jsonEncode(_bells.map((e) => e.toJson()).toList()),

@@ -4,41 +4,36 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
+
+enum class WidgetPhase { BEFORE, LESSON, BREAK, DONE, NO_LESSONS }
 
 data class WLesson(
     val number: Int,
     val startTime: String,
     val endTime: String,
+    val startSec: Int,
+    val endSec: Int,
     val subject: String,
     val room: String
 )
 
-data class WStatus(
-    val kind: String, // "lesson", "break", "before", "after", "weekend"
-    val title: String,
-    val subtitle: String,
-    val ringLabel: String,
-    val nextLabel: String,
-    val room: String,
-    val remainingMs: Long,
-    val progress: Int,
+data class WClassState(
+    val phase: WidgetPhase,
+    val current: WLesson?,
+    val next: WLesson?,
+    val nextDayName: String,
+    val nextDayOffset: Int, // 0 = today, 1 = tomorrow, >=2 = future day
+    val secondsLeft: Long,
+    val secondsToNext: Long,
+    val progress: Float,
+    val dayEnd: String?,
     val todayLessons: List<WLesson>,
     val nextBoundaryMs: Long
-)
-
-data class WThemeConfig(
-    val style: String,
-    val bgMode: String,
-    val alpha: Float,
-    val textScale: Float,
-    val textColor: Int,
-    val showRoom: Boolean,
-    val showNext: Boolean,
-    val showProgress: Boolean,
-    val language: String = "ru"
 )
 
 object WidgetEngine {
@@ -52,38 +47,145 @@ object WidgetEngine {
             .apply()
     }
 
-    fun loadTheme(context: Context): WThemeConfig {
+    fun loadLook(context: Context): WidgetLook {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString("themeJson", null)
-            ?: return WThemeConfig("neon", "gradient", 1f, 1f, 0, true, true, true)
-        return try {
-            val obj = JSONObject(raw)
-            val appShowRoom = obj.optBoolean("appShowRoom", true)
-            val widgetShowRoom = obj.optBoolean("widgetShowRoom", true)
-            WThemeConfig(
-                style = obj.optString("widgetStyle", "neon"),
-                bgMode = obj.optString("widgetBg", "gradient"),
-                alpha = obj.optDouble("widgetAlpha", 1.0).toFloat().coerceIn(0.2f, 1f),
-                textScale = obj.optDouble("widgetTextScale", 1.0).toFloat().coerceIn(0.8f, 1.3f),
-                textColor = obj.optInt("widgetTextColor", 0),
-                showRoom = appShowRoom && widgetShowRoom,
-                showNext = obj.optBoolean("widgetShowNext", true),
-                showProgress = obj.optBoolean("widgetShowProgress", true),
-                language = obj.optString("appLanguage", "ru")
-            )
-        } catch (_: Exception) {
-            WThemeConfig("neon", "gradient", 1f, 1f, 0, true, true, true)
-        }
+        return WidgetLook.fromJson(prefs.getString("themeJson", null))
     }
 
-    fun computeStatus(context: Context): WStatus {
+    fun computeState(context: Context, isEn: Boolean): WClassState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val schedRaw = prefs.getString("scheduleJson", null)
         val bellsRaw = prefs.getString("bellsJson", null)
-        val isEn = loadTheme(context).language == "en"
-        fun t(ru: String, en: String) = if (isEn) en else ru
 
         val cal = Calendar.getInstance()
+        val todayLessons = loadLessonsForCal(cal, schedRaw, bellsRaw, isEn)
+        val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
+            cal.get(Calendar.MINUTE) * 60 +
+            cal.get(Calendar.SECOND)
+        val dayEnd = todayLessons.lastOrNull()?.endTime
+
+        fun upcomingNext(startOffset: Int): Triple<WLesson?, Int, String> {
+            for (d in startOffset..7) {
+                val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, d) }
+                val list = loadLessonsForCal(c, schedRaw, bellsRaw, isEn)
+                if (list.isNotEmpty()) {
+                    return Triple(list.first(), d, shortDayName(c, isEn))
+                }
+            }
+            return Triple(null, 0, "")
+        }
+
+        if (todayLessons.isNotEmpty()) {
+            val first = todayLessons.first()
+            val last = todayLessons.last()
+
+            if (nowSec < first.startSec) {
+                val remSec = (first.startSec - nowSec).toLong().coerceAtLeast(0L)
+                return WClassState(
+                    phase = WidgetPhase.BEFORE,
+                    current = null,
+                    next = first,
+                    nextDayName = "",
+                    nextDayOffset = 0,
+                    secondsLeft = remSec,
+                    secondsToNext = remSec,
+                    progress = 0f,
+                    dayEnd = dayEnd,
+                    todayLessons = todayLessons,
+                    nextBoundaryMs = System.currentTimeMillis() + remSec * 1000L + 300L
+                )
+            }
+
+            for (i in todayLessons.indices) {
+                val cur = todayLessons[i]
+                val nextSame = if (i + 1 < todayLessons.size) todayLessons[i + 1] else null
+                if (nowSec in cur.startSec until cur.endSec) {
+                    val remSec = (cur.endSec - nowSec).toLong().coerceAtLeast(0L)
+                    val total = (cur.endSec - cur.startSec).coerceAtLeast(1).toFloat()
+                    val prog = ((nowSec - cur.startSec).toFloat() / total).coerceIn(0f, 1f)
+                    val (nxt, offset, dName) = if (nextSame != null) {
+                        Triple(nextSame, 0, "")
+                    } else {
+                        upcomingNext(1)
+                    }
+                    val secsToNext = if (nextSame != null) {
+                        (nextSame.startSec - nowSec).toLong().coerceAtLeast(0L)
+                    } else 0L
+                    return WClassState(
+                        phase = WidgetPhase.LESSON,
+                        current = cur,
+                        next = nxt,
+                        nextDayName = dName,
+                        nextDayOffset = offset,
+                        secondsLeft = remSec,
+                        secondsToNext = secsToNext,
+                        progress = prog,
+                        dayEnd = dayEnd,
+                        todayLessons = todayLessons,
+                        nextBoundaryMs = System.currentTimeMillis() + remSec * 1000L + 300L
+                    )
+                }
+
+                if (nextSame != null && nowSec in cur.endSec until nextSame.startSec) {
+                    val remSec = (nextSame.startSec - nowSec).toLong().coerceAtLeast(0L)
+                    val total = (nextSame.startSec - cur.endSec).coerceAtLeast(1).toFloat()
+                    val prog = ((nowSec - cur.endSec).toFloat() / total).coerceIn(0f, 1f)
+                    return WClassState(
+                        phase = WidgetPhase.BREAK,
+                        current = null,
+                        next = nextSame,
+                        nextDayName = "",
+                        nextDayOffset = 0,
+                        secondsLeft = remSec,
+                        secondsToNext = remSec,
+                        progress = prog,
+                        dayEnd = dayEnd,
+                        todayLessons = todayLessons,
+                        nextBoundaryMs = System.currentTimeMillis() + remSec * 1000L + 300L
+                    )
+                }
+            }
+
+            // All lessons today finished
+            val (nxt, offset, dName) = upcomingNext(1)
+            return WClassState(
+                phase = WidgetPhase.DONE,
+                current = null,
+                next = nxt,
+                nextDayName = dName,
+                nextDayOffset = offset,
+                secondsLeft = 0L,
+                secondsToNext = 0L,
+                progress = 1f,
+                dayEnd = dayEnd,
+                todayLessons = todayLessons,
+                nextBoundaryMs = nextDayStartMs(cal)
+            )
+        }
+
+        // No lessons today
+        val (nxt, offset, dName) = upcomingNext(1)
+        return WClassState(
+            phase = WidgetPhase.NO_LESSONS,
+            current = null,
+            next = nxt,
+            nextDayName = dName,
+            nextDayOffset = offset,
+            secondsLeft = 0L,
+            secondsToNext = 0L,
+            progress = 0f,
+            dayEnd = null,
+            todayLessons = emptyList(),
+            nextBoundaryMs = nextDayStartMs(cal)
+        )
+    }
+
+    private fun loadLessonsForCal(
+        cal: Calendar,
+        schedRaw: String?,
+        bellsRaw: String?,
+        isEn: Boolean
+    ): List<WLesson> {
         val dayKey = when (cal.get(Calendar.DAY_OF_WEEK)) {
             Calendar.MONDAY -> "mon"
             Calendar.TUESDAY -> "tue"
@@ -92,37 +194,26 @@ object WidgetEngine {
             Calendar.FRIDAY -> "fri"
             Calendar.SATURDAY -> "sat"
             else -> null
-        }
-
-        if (dayKey == null) {
-            return WStatus(
-                kind = "weekend",
-                title = t("Выходной", "Day off"),
-                subtitle = t("Сегодня уроков нет", "No classes today"),
-                ringLabel = t("отдых", "rest"),
-                nextLabel = t("Хорошего отдыха!", "Enjoy your day!"),
-                room = "",
-                remainingMs = 0L,
-                progress = 100,
-                todayLessons = emptyList(),
-                nextBoundaryMs = nextDayStartMs(cal)
-            )
-        }
+        } ?: return emptyList()
 
         val lessons = mutableListOf<WLesson>()
-        if (schedRaw != null) {
+        if (!schedRaw.isNullOrBlank()) {
             try {
                 val obj = JSONObject(schedRaw)
                 val arr = obj.optJSONArray(dayKey)
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val item = arr.getJSONObject(i)
+                        val st = item.optString("startTime", "08:30")
+                        val en = item.optString("endTime", "09:15")
                         lessons.add(
                             WLesson(
                                 number = item.optInt("number", i + 1),
-                                startTime = item.optString("startTime", "08:30"),
-                                endTime = item.optString("endTime", "09:15"),
-                                subject = item.optString("subject", t("Урок", "Lesson")),
+                                startTime = st,
+                                endTime = en,
+                                startSec = toSec(st),
+                                endSec = toSec(en),
+                                subject = item.optString("subject", if (isEn) "Lesson" else "Урок"),
                                 room = item.optString("room", "")
                             )
                         )
@@ -131,128 +222,41 @@ object WidgetEngine {
             } catch (_: Exception) {}
         }
 
-        if (lessons.isEmpty() && bellsRaw != null) {
+        if (lessons.isEmpty() && !bellsRaw.isNullOrBlank()) {
             try {
                 val arr = JSONArray(bellsRaw)
                 for (i in 0 until arr.length()) {
                     val b = arr.getJSONObject(i)
                     val num = b.optInt("number", i + 1)
+                    val st = b.optString("startTime", "08:30")
+                    val en = b.optString("endTime", "09:15")
                     lessons.add(
-                        WLesson(num, b.optString("startTime", "08:30"), b.optString("endTime", "09:15"), t("$num урок", "Lesson $num"), "")
+                        WLesson(
+                            number = num,
+                            startTime = st,
+                            endTime = en,
+                            startSec = toSec(st),
+                            endSec = toSec(en),
+                            subject = if (isEn) "Lesson $num" else "$num урок",
+                            room = ""
+                        )
                     )
                 }
             } catch (_: Exception) {}
         }
 
-        lessons.sortWith(compareBy({ toSec(it.startTime) }, { it.number }))
-        if (lessons.isEmpty()) {
-            return WStatus(
-                kind = "after",
-                title = t("Нет уроков", "No classes"),
-                subtitle = t("Свободный день", "Free day"),
-                ringLabel = t("свободно", "free"),
-                nextLabel = t("Добавьте уроки в приложении", "Add classes in the app"),
-                room = "",
-                remainingMs = 0L,
-                progress = 0,
-                todayLessons = emptyList(),
-                nextBoundaryMs = nextDayStartMs(cal)
-            )
-        }
+        lessons.sortWith(compareBy({ it.startSec }, { it.number }))
+        return lessons
+    }
 
-        val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
-        val first = lessons.first()
-        val last = lessons.last()
-        val firstStart = toSec(first.startTime)
-        val lastEnd = toSec(last.endTime)
-
-        if (nowSec < firstStart) {
-            val remSec = (firstStart - nowSec).toLong()
-            return WStatus(
-                kind = "before",
-                title = first.subject,
-                subtitle = t("до начала урока", "until class starts"),
-                ringLabel = t("до начала урока", "until class starts"),
-                nextLabel = t("Начало в ${first.startTime}", "Starts at ${first.startTime}"),
-                room = first.room,
-                remainingMs = remSec * 1000L,
-                progress = 0,
-                todayLessons = lessons,
-                nextBoundaryMs = System.currentTimeMillis() + remSec * 1000L
-            )
-        }
-
-        if (nowSec >= lastEnd) {
-            return WStatus(
-                kind = "after",
-                title = t("Уроки закончились", "Classes are over"),
-                subtitle = t("Последний звонок в ${last.endTime}", "Last bell at ${last.endTime}"),
-                ringLabel = t("на сегодня всё", "all done"),
-                nextLabel = t("Всего уроков: ${lessons.size}", "Total classes: ${lessons.size}"),
-                room = "",
-                remainingMs = 0L,
-                progress = 100,
-                todayLessons = lessons,
-                nextBoundaryMs = nextDayStartMs(cal)
-            )
-        }
-
-        for (i in lessons.indices) {
-            val cur = lessons[i]
-            val s = toSec(cur.startTime)
-            val e = toSec(cur.endTime)
-            val next = if (i + 1 < lessons.size) lessons[i + 1] else null
-
-            if (nowSec in s until e) {
-                val remSec = (e - nowSec).toLong()
-                val total = (e - s).coerceAtLeast(1)
-                val prog = (((nowSec - s).toFloat() / total) * 100).toInt().coerceIn(0, 100)
-                val ringLbl = if (next != null) {
-                    t("до конца урока", "until class ends")
-                } else {
-                    t("до конца дня", "until day ends")
-                }
-                return WStatus(
-                    kind = "lesson",
-                    title = cur.subject,
-                    subtitle = ringLbl,
-                    ringLabel = ringLbl,
-                    nextLabel = if (next != null) {
-                        t("Далее: ${next.subject} (${next.startTime})", "Next: ${next.subject} (${next.startTime})")
-                    } else {
-                        t("Последний урок", "Last class")
-                    },
-                    room = cur.room,
-                    remainingMs = remSec * 1000L,
-                    progress = prog,
-                    todayLessons = lessons,
-                    nextBoundaryMs = System.currentTimeMillis() + remSec * 1000L
-                )
-            }
-
-            if (next != null) {
-                val ns = toSec(next.startTime)
-                if (nowSec in e until ns) {
-                    val remSec = (ns - nowSec).toLong()
-                    val total = (ns - e).coerceAtLeast(1)
-                    val prog = (((nowSec - e).toFloat() / total) * 100).toInt().coerceIn(0, 100)
-                    return WStatus(
-                        kind = "break",
-                        title = t("Перемена", "Break"),
-                        subtitle = t("до конца перемены", "until break ends"),
-                        ringLabel = t("до конца перемены", "until break ends"),
-                        nextLabel = t("Далее: ${next.subject} (${next.startTime})", "Next: ${next.subject} (${next.startTime})"),
-                        room = next.room,
-                        remainingMs = remSec * 1000L,
-                        progress = prog,
-                        todayLessons = lessons,
-                        nextBoundaryMs = System.currentTimeMillis() + remSec * 1000L
-                    )
-                }
-            }
-        }
-
-        return WStatus("after", t("Уроки закончились", "Classes are over"), "", t("на сегодня всё", "all done"), "", "", 0L, 100, lessons, nextDayStartMs(cal))
+    private fun shortDayName(cal: Calendar, isEn: Boolean): String = when (cal.get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> if (isEn) "Mon" else "Пн"
+        Calendar.TUESDAY -> if (isEn) "Tue" else "Вт"
+        Calendar.WEDNESDAY -> if (isEn) "Wed" else "Ср"
+        Calendar.THURSDAY -> if (isEn) "Thu" else "Чт"
+        Calendar.FRIDAY -> if (isEn) "Fri" else "Пт"
+        Calendar.SATURDAY -> if (isEn) "Sat" else "Сб"
+        else -> if (isEn) "Sun" else "Вс"
     }
 
     fun scheduleBoundaryUpdate(context: Context, triggerAtMs: Long) {
@@ -262,17 +266,28 @@ object WidgetEngine {
         }
         val pi = PendingIntent.getBroadcast(
             context,
-            1001,
+            101,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs + 500L, pi)
+        val safeTrigger = maxOf(triggerAtMs, System.currentTimeMillis() + 5000L)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pi)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pi)
+            } else {
+                alarmManager.setExact(AlarmManager.RTC_WAKEUP, safeTrigger, pi)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.set(AlarmManager.RTC_WAKEUP, safeTrigger, pi)
+        }
     }
 
     private fun toSec(hhmm: String): Int {
-        val parts = hhmm.split(":")
-        val h = parts.getOrNull(0)?.toIntOrNull() ?: 0
-        val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        val p = hhmm.split(":")
+        val h = p.getOrNull(0)?.toIntOrNull() ?: 0
+        val m = p.getOrNull(1)?.toIntOrNull() ?: 0
         return h * 3600 + m * 60
     }
 
@@ -280,7 +295,7 @@ object WidgetEngine {
         val next = (now.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, 1)
             set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 1)
+            set(Calendar.MINUTE, 5)
             set(Calendar.SECOND, 0)
         }
         return next.timeInMillis
