@@ -5,6 +5,7 @@ import '../data/formulas_data.dart';
 import '../data/tables_data.dart';
 import '../models/classflow_models.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
@@ -77,15 +78,17 @@ class _ToolsScreenState extends State<ToolsScreen> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: PillSelector<int>(
             items: [
-              (0, 'Решатель'),
-              (1, 'Формулы'),
-              (2, 'Избранное (${widget.favoriteIds.length})'),
+              (0, l.t('Решатель', 'Solver')),
+              (1, l.t('Формулы', 'Formulas')),
+              (2, l.t('Избранное (${widget.favoriteIds.length})',
+                  'Favorites (${widget.favoriteIds.length})')),
             ],
             selected: _section,
             settings: ts,
@@ -103,13 +106,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _buildSolver(ThemePalette p) {
+    final l = widget.settings.l10n;
     const pad = kCardPadding;
     final modes = [
-      'Квадратное',
-      'Линейное',
-      'Проценты',
-      'Пропорция',
-      'Среднее',
+      l.t('Квадратное', 'Quadratic'),
+      l.t('Линейное', 'Linear'),
+      l.t('Проценты', 'Percent'),
+      l.t('Пропорция', 'Proportion'),
+      l.t('Среднее', 'Average'),
     ];
 
     return ListView(
@@ -143,31 +147,36 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _buildSolverBody(ThemePalette p) {
+    final l = widget.settings.l10n;
     switch (_solverMode) {
       case 0:
         final a = _parse(_aCtrl);
         final b = _parse(_bCtrl);
         final c = _parse(_cCtrl);
-        String result = 'Введите числа a, b и c';
+        String result = l.t('Введите числа a, b и c', 'Enter values a, b and c');
         if (a != null && b != null && c != null) {
           if (a == 0) {
             result = b == 0
-                ? 'При a = 0 и b = 0 уравнение не зависит от x.'
-                : 'Линейное уравнение: x = ${_fmt(-c / b)}';
+                ? l.t('При a = 0 и b = 0 уравнение не зависит от x.',
+                    'When a = 0 and b = 0, equation does not depend on x.')
+                : l.t('Линейное уравнение: x = ${_fmt(-c / b)}',
+                    'Linear equation: x = ${_fmt(-c / b)}');
           } else {
             final d = b * b - 4 * a * c;
             if (d < 0) {
-              result = 'D = ${_fmt(d)} < 0\nДействительных корней нет.';
+              result = l.t('D = ${_fmt(d)} < 0\nДействительных корней нет.',
+                  'D = ${_fmt(d)} < 0\nNo real roots.');
             } else if (d == 0) {
               final x = -b / (2 * a);
-              result = 'D = 0\nОдин корень: x = ${_fmt(x)}';
+              result = l.t('D = 0\nОдин корень: x = ${_fmt(x)}',
+                  'D = 0\nOne root: x = ${_fmt(x)}');
             } else {
               final sq = math.sqrt(d);
               final x1 = (-b - sq) / (2 * a);
               final x2 = (-b + sq) / (2 * a);
               result =
                   'D = ${_fmt(d)} (√D = ${_fmt(sq)})\nx₁ = ${_fmt(x1)}\nx₂ = ${_fmt(x2)}\n'
-                  'Виета: x₁+x₂ = ${_fmt(-b / a)}, x₁·x₂ = ${_fmt(c / a)}';
+                  '${l.t('Виета', 'Vieta')}: x₁+x₂ = ${_fmt(-b / a)}, x₁·x₂ = ${_fmt(c / a)}';
             }
           }
         }
@@ -193,10 +202,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
             _resultBox(p, result),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: () => widget.onAskAI(
-                  'Реши подробно квадратное уравнение ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0'),
+              onPressed: () => widget.onAskAI(l.t(
+                  'Реши подробно квадратное уравнение ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0',
+                  'Solve the quadratic equation ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0 step by step')),
               icon: const Icon(Icons.auto_awesome, size: 16),
-              label: const Text('Объяснить в ИИ-чате'),
+              label: Text(l.t('Объяснить в ИИ-чате', 'Explain in AI Chat')),
             ),
           ],
         );
@@ -204,10 +214,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
       case 1:
         final a = _parse(_linACtrl);
         final b = _parse(_linBCtrl);
-        String result = 'Введите a и b';
+        String result = l.t('Введите a и b', 'Enter a and b');
         if (a != null && b != null) {
           if (a == 0) {
-            result = b == 0 ? 'x — любое число' : 'Корней нет';
+            result = b == 0
+                ? l.t('x — любое число', 'x can be any number')
+                : l.t('Корней нет', 'No solution');
           } else {
             result = 'ax = −b → x = −(${_fmt(b)}) / ${_fmt(a)} = ${_fmt(-b / a)}';
           }
@@ -236,17 +248,17 @@ class _ToolsScreenState extends State<ToolsScreen> {
       case 2:
         final x = _parse(_pctXCtrl);
         final y = _parse(_pctYCtrl);
-        String result = 'Введите значения';
+        String result = l.t('Введите значения', 'Enter values');
         if (x != null && y != null) {
           result =
-              '$x% от $y = ${_fmt(y * x / 100)}\n'
+              '$x% ${l.t('от', 'of')} $y = ${_fmt(y * x / 100)}\n'
               '$y − $x% = ${_fmt(y * (1 - x / 100))}\n'
               '$y + $x% = ${_fmt(y * (1 + x / 100))}';
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Калькулятор процентов',
+            Text(l.t('Калькулятор процентов', 'Percentage Calculator'),
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -254,9 +266,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(child: _numField(_pctXCtrl, 'Процент (%)')),
+                Expanded(child: _numField(_pctXCtrl, l.t('Процент (%)', 'Percent (%)'))),
                 const SizedBox(width: 8),
-                Expanded(child: _numField(_pctYCtrl, 'Число')),
+                Expanded(child: _numField(_pctYCtrl, l.t('Число', 'Number'))),
               ],
             ),
             const SizedBox(height: 14),
@@ -268,16 +280,16 @@ class _ToolsScreenState extends State<ToolsScreen> {
         final a = _parse(_propACtrl);
         final b = _parse(_propBCtrl);
         final c = _parse(_propCCtrl);
-        String result = 'Введите a, b, c';
+        String result = l.t('Введите a, b, c', 'Enter a, b, c');
         if (a != null && b != null && c != null) {
           result = a == 0
-              ? 'Деление на 0 невозможно (a ≠ 0)'
+              ? l.t('Деление на 0 невозможно (a ≠ 0)', 'Cannot divide by 0 (a ≠ 0)')
               : 'a / b = c / x  ⇒  x = (b · c) / a = ${_fmt((b * c) / a)}';
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Пропорция: a : b = c : x',
+            Text(l.t('Пропорция: a : b = c : x', 'Proportion: a : b = c : x'),
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -303,17 +315,20 @@ class _ToolsScreenState extends State<ToolsScreen> {
             .map((e) => double.tryParse(e.trim()))
             .whereType<double>()
             .toList();
-        String result = 'Введите оценки через запятую или пробел';
+        String result = l.t('Введите оценки через запятую или пробел',
+            'Enter grades separated by comma or space');
         if (nums.isNotEmpty) {
           final sum = nums.reduce((a, b) => a + b);
           final avg = sum / nums.length;
           result =
-              'Количество: ${nums.length}\nСумма: ${_fmt(sum)}\nСредний балл: ${_fmt(avg)}';
+              '${l.t('Количество', 'Count')}: ${nums.length}\n'
+              '${l.t('Сумма', 'Sum')}: ${_fmt(sum)}\n'
+              '${l.t('Средний балл', 'Average')}: ${_fmt(avg)}';
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Средний балл / среднее арифметическое',
+            Text(l.t('Средний балл / среднее арифметическое', 'Average / Mean'),
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -321,9 +336,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
             const SizedBox(height: 10),
             TextField(
               controller: _avgCtrl,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'Числа / оценки',
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                labelText: l.t('Числа / оценки', 'Numbers / grades'),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -370,6 +385,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _buildFormulas(ThemePalette p, {required bool favoritesOnly}) {
+    final l = widget.settings.l10n;
     final q = _search.toLowerCase().replaceAll('ё', 'е').trim();
     final filtered = kFormulas.where((f) {
       if (favoritesOnly && !widget.favoriteIds.contains(f.id)) return false;
@@ -390,7 +406,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
       children: [
         TextField(
           decoration: InputDecoration(
-            hintText: 'Поиск формул (например: дискриминант, Ом)...',
+            hintText: l.t('Поиск формул (например: дискриминант, Ом)...',
+                'Search formulas (e.g., discriminant, Ohm)...'),
             prefixIcon: const Icon(Icons.search),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             isDense: true,
@@ -404,14 +421,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
             child: Row(
               children: [
                 ChoiceChip(
-                  label: const Text('Все'),
+                  label: Text(l.t('Все', 'All')),
                   selected: _subjectFilter == null,
                   onSelected: (_) => setState(() => _subjectFilter = null),
                 ),
                 const SizedBox(width: 6),
                 for (final subj in FormulaSubject.values) ...[
                   ChoiceChip(
-                    label: Text(subj.label),
+                    label: Text(_subjectLabel(subj, l)),
                     selected: _subjectFilter == subj,
                     onSelected: (_) => setState(() => _subjectFilter = subj),
                   ),
@@ -428,8 +445,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
               padding: const EdgeInsets.all(20),
               child: Text(
                 favoritesOnly
-                    ? 'В избранном пока нет формул. Нажмите ★ на любой карточке.'
-                    : 'Ничего не найдено по запросу.',
+                    ? l.t(
+                        'В избранном пока нет формул. Нажмите ★ на любой карточке.',
+                        'No favorite formulas yet. Tap ★ on any card.')
+                    : l.t('Ничего не найдено по запросу.',
+                        'Nothing found for your query.'),
                 style: TextStyle(color: p.muted),
               ),
             ),
@@ -458,7 +478,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              '${f.subject.label} · ${f.topic}',
+                              '${_subjectLabel(f.subject, l)} · ${f.topic}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -473,8 +493,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: f.plain));
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Формула скопирована')),
+                              SnackBar(
+                                  content: Text(l.t('Формула скопирована',
+                                      'Formula copied'))),
                             );
                           },
                           icon: Icon(Icons.copy, size: 18, color: p.muted),
@@ -523,18 +544,20 @@ class _ToolsScreenState extends State<ToolsScreen> {
                     if (expanded) ...[
                       const Divider(height: 20),
                       if (f.legend != null)
-                        _infoLine(p, 'Обозначения', f.legend!),
+                        _infoLine(p, l.t('Обозначения', 'Variables'), f.legend!),
                       if (f.conditions != null)
-                        _infoLine(p, 'Условия', f.conditions!),
+                        _infoLine(p, l.t('Условия', 'Conditions'), f.conditions!),
                       if (f.example != null)
-                        _infoLine(p, 'Пример', f.example!),
-                      if (f.tip != null) _infoLine(p, 'Важно', f.tip!),
+                        _infoLine(p, l.t('Пример', 'Example'), f.example!),
+                      if (f.tip != null)
+                        _infoLine(p, l.t('Важно', 'Note'), f.tip!),
                       const SizedBox(height: 6),
                       OutlinedButton.icon(
-                        onPressed: () => widget.onAskAI(
-                            'Объясни подробно формулу «${f.name}» (${f.plain}) и приведи ещё один пример задачи.'),
+                        onPressed: () => widget.onAskAI(l.t(
+                            'Объясни подробно формулу «${f.name}» (${f.plain}) и приведи ещё один пример задачи.',
+                            'Explain the formula "${f.name}" (${f.plain}) in detail and give another example problem.')),
                         icon: const Icon(Icons.auto_awesome, size: 16),
-                        label: const Text('Спросить ИИ'),
+                        label: Text(l.t('Спросить ИИ', 'Ask AI')),
                       ),
                     ],
                     Align(
@@ -542,7 +565,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                       child: TextButton(
                         onPressed: () => setState(
                             () => _expandedId = expanded ? null : f.id),
-                        child: Text(expanded ? 'Свернуть' : 'Подробнее'),
+                        child: Text(expanded
+                            ? l.t('Свернуть', 'Collapse')
+                            : l.t('Подробнее', 'Details')),
                       ),
                     ),
                   ],
@@ -553,7 +578,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
         if (!favoritesOnly) ...[
           const SizedBox(height: 12),
           Text(
-            'Справочные таблицы',
+            l.t('Справочные таблицы', 'Reference Tables'),
             style: TextStyle(
                 fontSize: 16, fontWeight: FontWeight.w700, color: p.onBg),
           ),
@@ -591,6 +616,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ],
     );
   }
+
+  String _subjectLabel(FormulaSubject s, AppL10n l) => switch (s) {
+        FormulaSubject.algebra => l.t('Алгебра', 'Algebra'),
+        FormulaSubject.geometry => l.t('Геометрия', 'Geometry'),
+        FormulaSubject.physics => l.t('Физика', 'Physics'),
+      };
 
   Widget _infoLine(ThemePalette p, String label, String text) {
     return Padding(

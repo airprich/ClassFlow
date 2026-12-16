@@ -37,7 +37,8 @@ data class WThemeConfig(
     val textColor: Int,
     val showRoom: Boolean,
     val showNext: Boolean,
-    val showProgress: Boolean
+    val showProgress: Boolean,
+    val language: String = "ru"
 )
 
 object WidgetEngine {
@@ -67,7 +68,8 @@ object WidgetEngine {
                 textColor = obj.optInt("widgetTextColor", 0),
                 showRoom = appShowRoom && widgetShowRoom,
                 showNext = obj.optBoolean("widgetShowNext", true),
-                showProgress = obj.optBoolean("widgetShowProgress", true)
+                showProgress = obj.optBoolean("widgetShowProgress", true),
+                language = obj.optString("appLanguage", "ru")
             )
         } catch (_: Exception) {
             WThemeConfig("neon", "gradient", 1f, 1f, 0, true, true, true)
@@ -78,6 +80,8 @@ object WidgetEngine {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val schedRaw = prefs.getString("scheduleJson", null)
         val bellsRaw = prefs.getString("bellsJson", null)
+        val isEn = loadTheme(context).language == "en"
+        fun t(ru: String, en: String) = if (isEn) en else ru
 
         val cal = Calendar.getInstance()
         val dayKey = when (cal.get(Calendar.DAY_OF_WEEK)) {
@@ -93,10 +97,10 @@ object WidgetEngine {
         if (dayKey == null) {
             return WStatus(
                 kind = "weekend",
-                title = "Выходной",
-                subtitle = "Сегодня уроков нет",
-                ringLabel = "отдых",
-                nextLabel = "Хорошего отдыха!",
+                title = t("Выходной", "Day off"),
+                subtitle = t("Сегодня уроков нет", "No classes today"),
+                ringLabel = t("отдых", "rest"),
+                nextLabel = t("Хорошего отдыха!", "Enjoy your day!"),
                 room = "",
                 remainingMs = 0L,
                 progress = 100,
@@ -118,7 +122,7 @@ object WidgetEngine {
                                 number = item.optInt("number", i + 1),
                                 startTime = item.optString("startTime", "08:30"),
                                 endTime = item.optString("endTime", "09:15"),
-                                subject = item.optString("subject", "Урок"),
+                                subject = item.optString("subject", t("Урок", "Lesson")),
                                 room = item.optString("room", "")
                             )
                         )
@@ -134,7 +138,7 @@ object WidgetEngine {
                     val b = arr.getJSONObject(i)
                     val num = b.optInt("number", i + 1)
                     lessons.add(
-                        WLesson(num, b.optString("startTime", "08:30"), b.optString("endTime", "09:15"), "$num урок", "")
+                        WLesson(num, b.optString("startTime", "08:30"), b.optString("endTime", "09:15"), t("$num урок", "Lesson $num"), "")
                     )
                 }
             } catch (_: Exception) {}
@@ -144,10 +148,10 @@ object WidgetEngine {
         if (lessons.isEmpty()) {
             return WStatus(
                 kind = "after",
-                title = "Нет уроков",
-                subtitle = "Свободный день",
-                ringLabel = "свободно",
-                nextLabel = "Добавьте уроки в приложении",
+                title = t("Нет уроков", "No classes"),
+                subtitle = t("Свободный день", "Free day"),
+                ringLabel = t("свободно", "free"),
+                nextLabel = t("Добавьте уроки в приложении", "Add classes in the app"),
                 room = "",
                 remainingMs = 0L,
                 progress = 0,
@@ -167,9 +171,9 @@ object WidgetEngine {
             return WStatus(
                 kind = "before",
                 title = first.subject,
-                subtitle = "до начала урока",
-                ringLabel = "до начала урока",
-                nextLabel = "Начало в ${first.startTime}",
+                subtitle = t("до начала урока", "until class starts"),
+                ringLabel = t("до начала урока", "until class starts"),
+                nextLabel = t("Начало в ${first.startTime}", "Starts at ${first.startTime}"),
                 room = first.room,
                 remainingMs = remSec * 1000L,
                 progress = 0,
@@ -181,10 +185,10 @@ object WidgetEngine {
         if (nowSec >= lastEnd) {
             return WStatus(
                 kind = "after",
-                title = "Уроки закончились",
-                subtitle = "Последний звонок в ${last.endTime}",
-                ringLabel = "на сегодня всё",
-                nextLabel = "Всего уроков: ${lessons.size}",
+                title = t("Уроки закончились", "Classes are over"),
+                subtitle = t("Последний звонок в ${last.endTime}", "Last bell at ${last.endTime}"),
+                ringLabel = t("на сегодня всё", "all done"),
+                nextLabel = t("Всего уроков: ${lessons.size}", "Total classes: ${lessons.size}"),
                 room = "",
                 remainingMs = 0L,
                 progress = 100,
@@ -203,13 +207,21 @@ object WidgetEngine {
                 val remSec = (e - nowSec).toLong()
                 val total = (e - s).coerceAtLeast(1)
                 val prog = (((nowSec - s).toFloat() / total) * 100).toInt().coerceIn(0, 100)
-                val ringLbl = if (next != null) "до конца урока" else "до конца дня"
+                val ringLbl = if (next != null) {
+                    t("до конца урока", "until class ends")
+                } else {
+                    t("до конца дня", "until day ends")
+                }
                 return WStatus(
                     kind = "lesson",
                     title = cur.subject,
                     subtitle = ringLbl,
                     ringLabel = ringLbl,
-                    nextLabel = if (next != null) "Далее: ${next.subject} (${next.startTime})" else "Последний урок",
+                    nextLabel = if (next != null) {
+                        t("Далее: ${next.subject} (${next.startTime})", "Next: ${next.subject} (${next.startTime})")
+                    } else {
+                        t("Последний урок", "Last class")
+                    },
                     room = cur.room,
                     remainingMs = remSec * 1000L,
                     progress = prog,
@@ -226,10 +238,10 @@ object WidgetEngine {
                     val prog = (((nowSec - e).toFloat() / total) * 100).toInt().coerceIn(0, 100)
                     return WStatus(
                         kind = "break",
-                        title = "Перемена",
-                        subtitle = "до конца перемены",
-                        ringLabel = "до конца перемены",
-                        nextLabel = "Далее: ${next.subject} (${next.startTime})",
+                        title = t("Перемена", "Break"),
+                        subtitle = t("до конца перемены", "until break ends"),
+                        ringLabel = t("до конца перемены", "until break ends"),
+                        nextLabel = t("Далее: ${next.subject} (${next.startTime})", "Next: ${next.subject} (${next.startTime})"),
                         room = next.room,
                         remainingMs = remSec * 1000L,
                         progress = prog,
@@ -240,7 +252,7 @@ object WidgetEngine {
             }
         }
 
-        return WStatus("after", "Уроки закончились", "", "на сегодня всё", "", "", 0L, 100, lessons, nextDayStartMs(cal))
+        return WStatus("after", t("Уроки закончились", "Classes are over"), "", t("на сегодня всё", "all done"), "", "", 0L, 100, lessons, nextDayStartMs(cal))
     }
 
     fun scheduleBoundaryUpdate(context: Context, triggerAtMs: Long) {

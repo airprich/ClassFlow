@@ -126,13 +126,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _selectAppIcon(String iconId) async {
+    final l = widget.settings.l10n;
     widget.onUpdateSettings(widget.settings.copyWith(appIconId: iconId));
     try {
       await _channel.invokeMethod<bool>('setAppIcon', {'iconId': iconId});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Иконка обновлена (лаунчер обновит её через пару секунд)'),
+          SnackBar(
+            content: Text(l.t(
+                'Иконка обновлена (лаунчер обновит её через пару секунд)',
+                'Icon updated (launcher will refresh in a few seconds)')),
           ),
         );
       }
@@ -140,18 +143,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _addProfileDialog() async {
+    final l = widget.settings.l10n;
     final ctrl = TextEditingController();
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Новый профиль ИИ'),
+        title: Text(l.t('Новый профиль ИИ', 'New AI profile')),
         content: TextField(
           controller: ctrl,
-          decoration: const InputDecoration(labelText: 'Название профиля'),
+          decoration: InputDecoration(
+              labelText: l.t('Название профиля', 'Profile name')),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.t('Отмена', 'Cancel'))),
           FilledButton(
             onPressed: () {
               final name = ctrl.text.trim();
@@ -171,7 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ));
               Navigator.pop(ctx);
             },
-            child: const Text('Создать'),
+            child: Text(l.t('Создать', 'Create')),
           ),
         ],
       ),
@@ -191,6 +197,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickModelFromApi() async {
+    final l = widget.settings.l10n;
     final profile = widget.settings.activeAiProfile;
     setState(() {
       _loadingModels = true;
@@ -202,7 +209,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       if (models.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Провайдер вернул пустой список моделей')),
+          SnackBar(
+              content: Text(l.t('Провайдер вернул пустой список моделей',
+                  'Provider returned an empty model list'))),
         );
         return;
       }
@@ -215,16 +224,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 .where((m) => m.toLowerCase().contains(query.toLowerCase()))
                 .toList();
             return AlertDialog(
-              title: const Text('Выбор модели'),
+              title: Text(l.t('Выбор модели', 'Select model')),
               content: SizedBox(
                 width: double.maxFinite,
                 height: 360,
                 child: Column(
                   children: [
                     TextField(
-                      decoration: const InputDecoration(
-                        hintText: 'Поиск модели...',
-                        prefixIcon: Icon(Icons.search),
+                      decoration: InputDecoration(
+                        hintText: l.t('Поиск модели...', 'Search model...'),
+                        prefixIcon: const Icon(Icons.search),
                         isDense: true,
                       ),
                       onChanged: (v) => setLocal(() => query = v),
@@ -254,7 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Закрыть')),
+                    child: Text(l.t('Закрыть', 'Close'))),
               ],
             );
           },
@@ -285,30 +294,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _exportSchedule() {
+    final l = widget.settings.l10n;
     final map = <String, dynamic>{};
     for (final e in widget.schedule.entries) {
       map[e.key.name] = e.value.map((l) => l.toJson()).toList();
     }
     Clipboard.setData(ClipboardData(text: jsonEncode(map)));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Расписание (JSON) скопировано в буфер')),
+      SnackBar(
+          content: Text(l.t('Расписание (JSON) скопировано в буфер',
+              'Schedule (JSON) copied to clipboard'))),
     );
   }
 
   void _importScheduleDialog() {
+    final l = widget.settings.l10n;
     final ctrl = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Импорт расписания'),
+        title: Text(l.t('Импорт расписания', 'Import schedule')),
         content: TextField(
           controller: ctrl,
           maxLines: 5,
-          decoration: const InputDecoration(hintText: 'Вставьте JSON расписания...'),
+          decoration: InputDecoration(
+              hintText: l.t('Вставьте JSON расписания...',
+                  'Paste schedule JSON...')),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.t('Отмена', 'Cancel'))),
           FilledButton(
             onPressed: () {
               try {
@@ -329,15 +345,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 widget.onImportSchedule(next);
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Расписание импортировано')),
+                  SnackBar(
+                      content: Text(l.t('Расписание импортировано',
+                          'Schedule imported'))),
                 );
               } catch (_) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Неверный формат JSON')),
+                  SnackBar(
+                      content: Text(
+                          l.t('Неверный формат JSON', 'Invalid JSON format'))),
                 );
               }
             },
-            child: const Text('Импортировать'),
+            child: Text(l.t('Импортировать', 'Import')),
           ),
         ],
       ),
@@ -782,11 +802,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildIconsSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Выберите стиль иконки на рабочем столе Android',
+          l.t('Выберите стиль иконки на рабочем столе Android',
+              'Choose the Android home screen icon style'),
           style: TextStyle(fontSize: 13, color: p.muted),
         ),
         const SizedBox(height: 12),
@@ -838,24 +860,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildHomeSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     return _sectionCard(
       p,
       ts,
       icon: Icons.home_outlined,
-      title: 'Главный экран и часы',
+      title: l.t('Главный экран и часы', 'Home & Clock'),
       children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Секунды на часах', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Секунды на часах', 'Show clock seconds'),
+              style: TextStyle(color: p.onBg)),
           value: s.showClockSeconds,
           onChanged: (v) =>
               widget.onUpdateSettings(s.copyWith(showClockSeconds: v)),
         ),
-        _label(p, 'Формат времени'),
+        _label(p, l.t('Формат времени', 'Time format')),
         PillSelector<ClockFormat>(
-          items: const [
-            (ClockFormat.h24, '24 часа'),
-            (ClockFormat.h12, '12 часов'),
+          items: [
+            (ClockFormat.h24, l.t('24 часа', '24h')),
+            (ClockFormat.h12, l.t('12 часов', '12h')),
           ],
           selected: s.clockFormat,
           settings: ts,
@@ -863,11 +887,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onSelect: (v) => widget.onUpdateSettings(s.copyWith(clockFormat: v)),
         ),
         const SizedBox(height: 12),
-        _label(p, 'Вид таймера'),
+        _label(p, l.t('Вид таймера', 'Timer style')),
         PillSelector<TimerStyle>(
-          items: const [
-            (TimerStyle.circle, 'Круг'),
-            (TimerStyle.bar, 'Полоса'),
+          items: [
+            (TimerStyle.circle, l.t('Круг', 'Circle')),
+            (TimerStyle.bar, l.t('Полоса', 'Bar')),
           ],
           selected: s.timerStyle,
           settings: ts,
@@ -877,7 +901,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Повышенный контраст', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Повышенный контраст', 'High contrast'),
+              style: TextStyle(color: p.onBg)),
           value: s.highContrast,
           onChanged: (v) =>
               widget.onUpdateSettings(s.copyWith(highContrast: v)),
@@ -888,11 +913,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildScheduleSection(
       ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     return _sectionCard(
       p,
       ts,
       icon: Icons.calendar_today_outlined,
-      title: 'Расписание и звонки',
+      title: l.t('Расписание и звонки', 'Schedule & Bells'),
       children: [
         Row(
           children: [
@@ -900,7 +926,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: TextFormField(
                 key: ValueKey('bell-$_resetNonce'),
                 initialValue: s.bellStartTime,
-                decoration: const InputDecoration(labelText: '1 урок (ЧЧ:ММ)'),
+                decoration: InputDecoration(
+                    labelText: l.t('1 урок (ЧЧ:ММ)', '1st class (HH:MM)')),
                 onChanged: (v) =>
                     widget.onUpdateSettings(s.copyWith(bellStartTime: v)),
               ),
@@ -911,7 +938,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 key: ValueKey('dur-$_resetNonce'),
                 initialValue: '${s.lessonDurationMin}',
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Урок (мин)'),
+                decoration: InputDecoration(
+                    labelText: l.t('Урок (мин)', 'Class (min)')),
                 onChanged: (v) {
                   final n = int.tryParse(v);
                   if (n != null && n >= 15 && n <= 90) {
@@ -927,7 +955,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           key: ValueKey('brk-$_resetNonce'),
           initialValue: '${s.breakDurationMin}',
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Перемена (мин)'),
+          decoration: InputDecoration(
+              labelText: l.t('Перемена (мин)', 'Break (min)')),
           onChanged: (v) {
             final n = int.tryParse(v);
             if (n != null && n >= 5 && n <= 60) {
@@ -936,14 +965,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         const SizedBox(height: 12),
-        _label(p, 'Учебные дни недели'),
+        _label(p, l.t('Учебные дни недели', 'Study days')),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: kWeekdays.map((wd) {
             final active = s.studyDays.contains(wd.key);
             return FilterChip(
-              label: Text(wd.short),
+              label: Text(l.weekdayShort(wd.key)),
               selected: active,
               onSelected: (sel) {
                 final next = List<WeekdayKey>.from(s.studyDays);
@@ -959,7 +988,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Показывать кабинет', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Показывать кабинет', 'Show room'),
+              style: TextStyle(color: p.onBg)),
           value: s.showRoom,
           onChanged: (v) => widget.onUpdateSettings(s.copyWith(showRoom: v)),
         ),
@@ -967,29 +997,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onPressed: () {
             widget.onApplyBells(generateBellsFromSettings(s));
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Звонки пересчитаны')),
+              SnackBar(
+                  content: Text(l.t('Звонки пересчитаны', 'Bells recalculated'))),
             );
           },
-          child: const Text('Применить звонки к расписанию'),
+          child: Text(l.t('Применить звонки к расписанию',
+              'Apply bells to schedule')),
         ),
       ],
     );
   }
 
   Widget _buildNotifSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     return _sectionCard(
       p,
       ts,
       icon: Icons.notifications_active_outlined,
-      title: 'Уведомления о звонке',
+      title: l.t('Уведомления о звонке', 'Bell Notifications'),
       children: [
-        _label(p, 'Предупреждать заранее'),
+        _label(p, l.t('Предупреждать заранее', 'Remind in advance')),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [0, 1, 2, 3, 5, 10].map((min) {
             return ChoiceChip(
-              label: Text(min == 0 ? 'Выкл' : '$min мин'),
+              label: Text(min == 0
+                  ? l.t('Выкл', 'Off')
+                  : l.t('$min мин', '$min min')),
               selected: s.notifyBeforeBellMin == min,
               onSelected: (_) =>
                   widget.onUpdateSettings(s.copyWith(notifyBeforeBellMin: min)),
@@ -998,13 +1033,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Звук', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Звук', 'Sound'), style: TextStyle(color: p.onBg)),
           value: s.notifySound,
           onChanged: (v) => widget.onUpdateSettings(s.copyWith(notifySound: v)),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Вибрация', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Вибрация', 'Vibration'),
+              style: TextStyle(color: p.onBg)),
           value: s.notifyVibration,
           onChanged: (v) =>
               widget.onUpdateSettings(s.copyWith(notifyVibration: v)),
@@ -1014,12 +1050,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildAiSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     final profile = s.activeAiProfile;
     return _sectionCard(
       p,
       ts,
       icon: Icons.auto_awesome_outlined,
-      title: 'Подключение ИИ',
+      title: l.t('Подключение ИИ', 'AI Connection'),
       children: [
         Row(
           children: [
@@ -1027,8 +1064,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: DropdownButtonFormField<String>(
                 initialValue: profile.id,
                 isExpanded: true,
-                decoration:
-                    const InputDecoration(labelText: 'Профиль подключения'),
+                decoration: InputDecoration(
+                    labelText: l.t('Профиль подключения', 'Connection profile')),
                 items: s.aiProfiles
                     .map((pr) => DropdownMenuItem(
                           value: pr.id,
@@ -1046,13 +1083,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(width: 6),
             IconButton.outlined(
               onPressed: _addProfileDialog,
-              tooltip: 'Добавить профиль',
+              tooltip: l.t('Добавить профиль', 'Add profile'),
               icon: const Icon(Icons.add),
             ),
             if (s.aiProfiles.length > 1)
               IconButton.outlined(
                 onPressed: _deleteCurrentProfile,
-                tooltip: 'Удалить профиль',
+                tooltip: l.t('Удалить профиль', 'Delete profile'),
                 icon: const Icon(Icons.delete_outline),
               ),
           ],
@@ -1062,7 +1099,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           controller: _tokenCtrl,
           obscureText: _obscureKey,
           decoration: InputDecoration(
-            labelText: 'API-токен (хранится защищённо)',
+            labelText: l.t('API-токен (хранится защищённо)',
+                'API token (stored securely)'),
             hintText: 'AIza... / sk-... / gsk_...',
             suffixIcon: IconButton(
               icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
@@ -1077,9 +1115,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontSize: 12, color: p.readableAccent)),
         ],
         const SizedBox(height: 12),
-        _label(p, 'Формат API провайдера'),
+        _label(p, l.t('Формат API провайдера', 'Provider API format')),
         PillSelector<AiProviderType>(
-          items: AiProviderType.values.map((e) => (e, e.label)).toList(),
+          items: AiProviderType.values
+              .map((e) => (
+                    e,
+                    e == AiProviderType.openai
+                        ? l.t('OpenAI-совм.', 'OpenAI-compat.')
+                        : e.label
+                  ))
+              .toList(),
           selected: profile.provider,
           settings: ts,
           palette: p,
@@ -1092,8 +1137,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _baseUrlCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Base URL (можно локальный сервер)',
+          decoration: InputDecoration(
+            labelText: l.t('Base URL (можно локальный сервер)',
+                'Base URL (or local server)'),
             hintText: 'https://api.openai.com/v1',
           ),
           onChanged: (v) =>
@@ -1105,8 +1151,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: TextField(
                 controller: _modelCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Модель',
+                decoration: InputDecoration(
+                  labelText: l.t('Модель', 'Model'),
                   hintText: 'gpt-4o-mini / claude...',
                 ),
                 onChanged: (v) =>
@@ -1122,7 +1168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       height: 15,
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.list_alt, size: 18),
-              label: const Text('Список'),
+              label: Text(l.t('Список', 'List')),
             ),
           ],
         ),
@@ -1130,7 +1176,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextField(
           controller: _sysPromptCtrl,
           maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Системный промпт'),
+          decoration: InputDecoration(
+              labelText: l.t('Системный промпт', 'System prompt')),
           onChanged: (v) =>
               widget.onUpdateSettings(s.copyWith(aiSystemPrompt: v)),
         ),
@@ -1155,7 +1202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _label(p, 'Макс. токенов ответа'),
+            _label(p, l.t('Макс. токенов ответа', 'Max output tokens')),
             Text('${s.aiMaxTokens}',
                 style: TextStyle(
                     fontWeight: FontWeight.w700, color: p.readableAccent)),
@@ -1172,7 +1219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _label(p, 'Длина контекста (сообщений)'),
+            _label(p, l.t('Длина контекста (сообщений)', 'Context length (messages)')),
             Text('${s.aiContextLength}',
                 style: TextStyle(
                     fontWeight: FontWeight.w700, color: p.readableAccent)),
@@ -1188,14 +1235,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Потоковый вывод (Streaming)',
+          title: Text(l.t('Потоковый вывод (Streaming)', 'Streaming output'),
               style: TextStyle(color: p.onBg)),
           value: s.aiStreaming,
           onChanged: (v) => widget.onUpdateSettings(s.copyWith(aiStreaming: v)),
         ),
-        _label(p, 'Обращение'),
+        _label(p, l.t('Обращение', 'Tone')),
         PillSelector<String>(
-          items: const [('ty', 'На «ты»'), ('vy', 'На «вы»')],
+          items: [
+            ('ty', l.t('На «ты»', 'Casual')),
+            ('vy', l.t('На «вы»', 'Formal')),
+          ],
           selected: s.aiAddressStyle,
           settings: ts,
           palette: p,
@@ -1211,7 +1261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.wifi_tethering, size: 18),
-          label: const Text('Проверить связь'),
+          label: Text(l.t('Проверить связь', 'Test connection')),
         ),
         if (_testResult != null) ...[
           const SizedBox(height: 8),
@@ -1222,16 +1272,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildChatSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     return _sectionCard(
       p,
       ts,
       icon: Icons.chat_bubble_outline,
-      title: 'Чат',
+      title: l.t('Чат', 'Chat'),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _label(p, 'Размер шрифта в чате'),
+            _label(p, l.t('Размер шрифта в чате', 'Chat font size')),
             Text('${s.chatFontSize.round()} sp',
                 style: TextStyle(
                     fontWeight: FontWeight.w700, color: p.readableAccent)),
@@ -1247,14 +1298,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Отправка по Enter', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Отправка по Enter', 'Send on Enter'),
+              style: TextStyle(color: p.onBg)),
           value: s.chatSendOnEnter,
           onChanged: (v) =>
               widget.onUpdateSettings(s.copyWith(chatSendOnEnter: v)),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Сохранять историю чата', style: TextStyle(color: p.onBg)),
+          title: Text(l.t('Сохранять историю чата', 'Save chat history'),
+              style: TextStyle(color: p.onBg)),
           value: s.chatSaveHistory,
           onChanged: (v) =>
               widget.onUpdateSettings(s.copyWith(chatSaveHistory: v)),
@@ -1264,16 +1317,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildDataSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     return _sectionCard(
       p,
       ts,
       icon: Icons.storage_outlined,
-      title: 'Профиль и данные',
+      title: l.t('Профиль и данные', 'Profile & Data'),
       children: [
         TextFormField(
           key: ValueKey('title-$_resetNonce'),
           initialValue: s.appTitle,
-          decoration: const InputDecoration(labelText: 'Название приложения'),
+          decoration: InputDecoration(
+              labelText: l.t('Название приложения', 'App title')),
           onChanged: (v) => widget.onUpdateSettings(
               s.copyWith(appTitle: v.trim().isEmpty ? 'ClassFlow' : v)),
         ),
@@ -1281,7 +1336,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextFormField(
           key: ValueKey('nick-$_resetNonce'),
           initialValue: s.nickname,
-          decoration: const InputDecoration(labelText: 'Ваше имя / никнейм'),
+          decoration: InputDecoration(
+              labelText: l.t('Ваше имя / никнейм', 'Your name / nickname')),
           onChanged: (v) => widget.onUpdateSettings(s.copyWith(nickname: v)),
         ),
         const SizedBox(height: 14),
@@ -1291,7 +1347,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: OutlinedButton.icon(
                 onPressed: _exportSchedule,
                 icon: const Icon(Icons.upload_outlined, size: 18),
-                label: const Text('Экспорт'),
+                label: Text(l.t('Экспорт', 'Export')),
               ),
             ),
             const SizedBox(width: 8),
@@ -1299,7 +1355,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: OutlinedButton.icon(
                 onPressed: _importScheduleDialog,
                 icon: const Icon(Icons.download_outlined, size: 18),
-                label: const Text('Импорт'),
+                label: Text(l.t('Импорт', 'Import')),
               ),
             ),
           ],
@@ -1315,13 +1371,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               showDialog<void>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: const Text('Сбросить все настройки и данные?'),
-                  content: const Text(
-                      'Будут сброшены темы, расписание, токены, рекорды и история чата.'),
+                  title: Text(l.t('Сбросить все настройки и данные?',
+                      'Reset all settings and data?')),
+                  content: Text(l.t(
+                      'Будут сброшены темы, расписание, токены, рекорды и история чата.',
+                      'Themes, schedule, tokens, high scores and chat history will be reset.')),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Отмена')),
+                        child: Text(l.t('Отмена', 'Cancel'))),
                     FilledButton(
                       onPressed: () {
                         Navigator.pop(ctx);
@@ -1333,14 +1391,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         });
                         _syncControllersFromProfile();
                       },
-                      child: const Text('Сбросить'),
+                      child: Text(l.t('Сбросить', 'Reset')),
                     ),
                   ],
                 ),
               );
             },
             icon: const Icon(Icons.restore),
-            label: const Text('Сбросить настройки'),
+            label: Text(l.t('Сбросить настройки', 'Reset settings')),
           ),
         ),
       ],

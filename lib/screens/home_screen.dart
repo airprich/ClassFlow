@@ -82,7 +82,8 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = activePalette(settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
-    final live = computeLiveScheduleStatus(now, schedule, bells);
+    final live = computeLiveScheduleStatus(now, schedule, bells,
+        language: settings.language);
     final todayKey = getTodayWeekdayKey(now);
     final hwTargetDay = todayKey ?? WeekdayKey.mon;
 
@@ -488,6 +489,7 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildLessonsCard(ThemePalette p, LiveScheduleStatus live) {
+    final l = settings.l10n;
     final nowSec = now.hour * 3600 + now.minute * 60 + now.second;
     return GlassCard(
       settings: settings.themeSettings,
@@ -500,7 +502,7 @@ class HomeScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Уроки сегодня',
+                  l.t('Уроки сегодня', 'Today\'s classes'),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -511,7 +513,7 @@ class HomeScreen extends StatelessWidget {
               TextButton(
                 onPressed: () => onNavigateTab(TabId.schedule),
                 child: Text(
-                  'Все дни →',
+                  l.t('Все дни →', 'All days →'),
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: p.readableAccent,
@@ -524,7 +526,7 @@ class HomeScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'На сегодня уроков нет.',
+                l.t('На сегодня уроков нет.', 'No classes today.'),
                 style: TextStyle(fontSize: 13, color: p.muted),
               ),
             )
@@ -604,7 +606,7 @@ class HomeScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          'Сейчас',
+                          l.t('Сейчас', 'Now'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -628,6 +630,7 @@ class HomeScreen extends StatelessWidget {
     int hwDoneCount,
     WeekdayKey hwTargetDay,
   ) {
+    final l = settings.l10n;
     return GlassCard(
       settings: settings.themeSettings,
       palette: p,
@@ -641,7 +644,7 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Домашние задания',
+                  l.t('Домашние задания', 'Homework'),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -663,7 +666,8 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 8),
           if (hwLessons.isEmpty)
             Text(
-              'Домашних заданий нет — можно отдыхать!',
+              l.t('Домашних заданий нет — можно отдыхать!',
+                  'No homework — time to relax!'),
               style: TextStyle(fontSize: 13, color: p.muted),
             )
           else

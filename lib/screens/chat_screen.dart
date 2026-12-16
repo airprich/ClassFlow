@@ -8,6 +8,7 @@ import '../models/classflow_models.dart';
 import '../services/ai_service.dart';
 import '../services/storage_service.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/theme_helper.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -44,12 +45,28 @@ class _ChatScreenState extends State<ChatScreen> {
   int _chatSessionId = 0;
   http.Client? _activeClient;
 
-  static const _quickPrompts = [
-    ('Решить задачу пошагово', 'Реши задачу подробно и пошагово, объясняя каждое действие:\n'),
-    ('Краткий пересказ', 'Сделай краткий и понятный пересказ темы по пунктам:\n'),
-    ('Проверить решение', 'Проверь моё решение и укажи на ошибки, если они есть:\n'),
-    ('Подготовить к тесту', 'Составь краткую шпаргалку и 3 тестовых вопроса по теме:\n'),
-  ];
+  List<(String, String)> _quickPrompts(AppL10n l) => [
+        (
+          l.t('Решить задачу пошагово', 'Solve step-by-step'),
+          l.t('Реши задачу подробно и пошагово, объясняя каждое действие:\n',
+              'Solve this problem step by step, explaining each step:\n'),
+        ),
+        (
+          l.t('Краткий пересказ', 'Short summary'),
+          l.t('Сделай краткий и понятный пересказ темы по пунктам:\n',
+              'Write a clear bullet-point summary of this topic:\n'),
+        ),
+        (
+          l.t('Проверить решение', 'Check my solution'),
+          l.t('Проверь моё решение и укажи на ошибки, если они есть:\n',
+              'Check my solution and point out any mistakes:\n'),
+        ),
+        (
+          l.t('Подготовить к тесту', 'Prep for quiz'),
+          l.t('Составь краткую шпаргалку и 3 тестовых вопроса по теме:\n',
+              'Create a short cheat sheet and 3 practice questions on this topic:\n'),
+        ),
+      ];
 
   @override
   void initState() {
@@ -113,8 +130,11 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     } catch (e) {
       if (mounted) {
+        final l = widget.settings.l10n;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось выбрать изображение: $e')),
+          SnackBar(
+              content: Text(l.t('Не удалось выбрать изображение: $e',
+                  'Could not pick image: $e'))),
         );
       }
     }
@@ -272,6 +292,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final profile = widget.settings.activeAiProfile;
+    final l = widget.settings.l10n;
 
     return Column(
       children: [
@@ -287,7 +308,7 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${profile.name} · ${profile.model.isEmpty ? "модель не задана" : profile.model}',
+                  '${profile.name} · ${profile.model.isEmpty ? l.t("модель не задана", "no model selected") : profile.model}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -299,12 +320,12 @@ class _ChatScreenState extends State<ChatScreen> {
               if (widget.messages.isNotEmpty)
                 IconButton(
                   onPressed: _clearChat,
-                  tooltip: 'Очистить чат',
+                  tooltip: l.t('Очистить чат', 'Clear chat'),
                   icon: Icon(Icons.delete_outline, size: 19, color: p.muted),
                 ),
               IconButton(
                 onPressed: widget.onOpenSettings,
-                tooltip: 'Настройки ИИ',
+                tooltip: l.t('Настройки ИИ', 'AI Settings'),
                 icon: Icon(Icons.tune, size: 19, color: p.muted),
               ),
             ],
@@ -321,20 +342,21 @@ class _ChatScreenState extends State<ChatScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Укажите API-токен в Настройках → ИИ-ассистент.',
+                    l.t('Укажите API-токен в Настройках → ИИ-ассистент.',
+                        'Set your API token in Settings → AI Assistant.'),
                     style: TextStyle(fontSize: 12.5, color: p.onBg),
                   ),
                 ),
                 TextButton(
                   onPressed: widget.onOpenSettings,
-                  child: const Text('Указать'),
+                  child: Text(l.t('Указать', 'Set up')),
                 ),
               ],
             ),
           ),
         Expanded(
           child: widget.messages.isEmpty
-              ? _buildEmptyState(p)
+              ? _buildEmptyState(p, l)
               : ListView.builder(
                   controller: _scrollCtrl,
                   padding: const EdgeInsets.all(16),
@@ -355,7 +377,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Text('ИИ печатает...',
+                              child: Text(l.t('ИИ печатает...', 'AI is typing...'),
                                   style:
                                       TextStyle(fontSize: 13, color: p.muted)),
                             ),
@@ -363,13 +385,13 @@ class _ChatScreenState extends State<ChatScreen> {
                               onPressed: _stopGeneration,
                               icon: const Icon(Icons.stop_circle_outlined,
                                   size: 16),
-                              label: const Text('Стоп'),
+                              label: Text(l.t('Стоп', 'Stop')),
                             ),
                           ],
                         ),
                       );
                     }
-                    return _buildMessageBubble(p, widget.messages[idx]);
+                    return _buildMessageBubble(p, widget.messages[idx], l);
                   },
                 ),
         ),
@@ -390,7 +412,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Изображение прикреплено',
+                  child: Text(
+                      l.t('Изображение прикреплено', 'Image attached'),
                       style: TextStyle(fontSize: 12.5, color: p.onBg)),
                 ),
                 IconButton(
@@ -410,7 +433,7 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               IconButton(
                 onPressed: _pickImage,
-                tooltip: 'Прикрепить фото',
+                tooltip: l.t('Прикрепить фото', 'Attach image'),
                 icon: Icon(Icons.image_outlined, color: p.muted),
               ),
               Expanded(
@@ -424,7 +447,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   onSubmitted:
                       widget.settings.chatSendOnEnter ? (_) => _send() : null,
                   decoration: InputDecoration(
-                    hintText: 'Спросите про задачу или тему...',
+                    hintText: l.t('Спросите про задачу или тему...',
+                        'Ask about a problem or topic...'),
                     filled: true,
                     fillColor: p.inset,
                     contentPadding: const EdgeInsets.symmetric(
@@ -439,7 +463,9 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(width: 8),
               IconButton.filled(
                 onPressed: _loading ? _stopGeneration : _send,
-                tooltip: _loading ? 'Остановить' : 'Отправить',
+                tooltip: _loading
+                    ? l.t('Остановить', 'Stop')
+                    : l.t('Отправить', 'Send'),
                 icon: Icon(_loading ? Icons.stop : Icons.arrow_upward),
               ),
             ],
@@ -449,7 +475,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildEmptyState(ThemePalette p) {
+  Widget _buildEmptyState(ThemePalette p, AppL10n l) {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -457,7 +483,7 @@ class _ChatScreenState extends State<ChatScreen> {
         Icon(Icons.auto_awesome, size: 42, color: p.readableAccent),
         const SizedBox(height: 12),
         Text(
-          'Привет! Я репетитор ClassFlow',
+          l.t('Привет! Я репетитор ClassFlow', 'Hi! I am ClassFlow Tutor'),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 19,
@@ -467,7 +493,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Пришлите условие задачи, текст или фото из тетради — разберёмся по шагам.',
+          l.t('Пришлите условие задачи, текст или фото из тетради — разберёмся по шагам.',
+              'Send a problem, text, or notebook photo — we will break it down step by step.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13.5, color: p.muted),
         ),
@@ -476,7 +503,7 @@ class _ChatScreenState extends State<ChatScreen> {
           spacing: 8,
           runSpacing: 8,
           alignment: WrapAlignment.center,
-          children: _quickPrompts.map((qp) {
+          children: _quickPrompts(l).map((qp) {
             return ActionChip(
               label: Text(qp.$1),
               onPressed: () {
@@ -489,7 +516,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildMessageBubble(ThemePalette p, ChatMessage msg) {
+  Widget _buildMessageBubble(ThemePalette p, ChatMessage msg, AppL10n l) {
     final isUser = msg.role == ChatRole.user;
     final isError = msg.role == ChatRole.error;
     final fontSize = widget.settings.chatFontSize;
@@ -563,7 +590,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     onTap: () {
                       Clipboard.setData(ClipboardData(text: msg.text));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Ответ скопирован')),
+                        SnackBar(
+                            content: Text(l.t(
+                                'Ответ скопирован', 'Response copied'))),
                       );
                     },
                     child: Padding(
@@ -573,7 +602,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         children: [
                           Icon(Icons.copy, size: 14, color: p.muted),
                           const SizedBox(width: 4),
-                          Text('Копировать',
+                          Text(l.t('Копировать', 'Copy'),
                               style: TextStyle(fontSize: 11.5, color: p.muted)),
                         ],
                       ),
@@ -590,7 +619,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         children: [
                           Icon(Icons.refresh, size: 14, color: p.muted),
                           const SizedBox(width: 4),
-                          Text('Повторить',
+                          Text(l.t('Повторить', 'Retry'),
                               style: TextStyle(fontSize: 11.5, color: p.muted)),
                         ],
                       ),

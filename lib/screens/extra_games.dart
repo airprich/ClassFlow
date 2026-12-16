@@ -5,6 +5,7 @@ import '../logic/game_logic.dart';
 import '../models/classflow_models.dart';
 import '../services/storage_service.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
@@ -43,12 +44,17 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
   _DPhase _duelPhase = _DPhase.ready;
   int _scoreA = 0;
   int _scoreB = 0;
-  String _duelMsg = 'Нажмите «Старт». Когда загорится зелёный — жмите на свою половину!';
+  String _duelMsg = '';
+
+  AppL10n get _l => widget.settings.l10n;
 
   @override
   void initState() {
     super.initState();
     _bestMs = widget.storage.loadReactionBest();
+    _duelMsg = _l.t(
+        'Нажмите «Старт». Когда загорится зелёный — жмите на свою половину!',
+        'Tap "Start". When green lights up, tap your half!');
   }
 
   @override
@@ -97,14 +103,14 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
     _waitTimer?.cancel();
     setState(() {
       _duelPhase = _DPhase.wait;
-      _duelMsg = 'Ждите зелёный экран…';
+      _duelMsg = _l.t('Ждите зелёный экран…', 'Wait for green…');
     });
     final delayMs = 1500 + Random().nextInt(3000);
     _waitTimer = Timer(Duration(milliseconds: delayMs), () {
       if (!mounted || _duelPhase != _DPhase.wait) return;
       setState(() {
         _duelPhase = _DPhase.go;
-        _duelMsg = 'ЖМИТЕ!';
+        _duelMsg = _l.t('ЖМИТЕ!', 'TAP!');
       });
     });
   }
@@ -118,7 +124,9 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
         } else {
           _scoreA++;
         }
-        _duelMsg = 'Фальстарт у игрока ${player + 1}! Очко сопернику.';
+        _duelMsg = _l.t(
+            'Фальстарт у игрока ${player + 1}! Очко сопернику.',
+            'False start by Player ${player + 1}! Point to opponent.');
         _duelPhase = _DPhase.over;
       });
     } else if (_duelPhase == _DPhase.go) {
@@ -128,7 +136,8 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
         } else {
           _scoreB++;
         }
-        _duelMsg = 'Игрок ${player + 1} быстрее!';
+        _duelMsg = _l.t('Игрок ${player + 1} быстрее!',
+            'Player ${player + 1} is faster!');
         _duelPhase = _DPhase.over;
       });
     }
@@ -145,7 +154,10 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
       child: Column(
         children: [
           PillSelector<int>(
-            items: const [(0, 'Один игрок'), (1, 'Дуэль вдвоём')],
+            items: [
+              (0, _l.t('Один игрок', 'Solo')),
+              (1, _l.t('Дуэль вдвоём', '2P Duel')),
+            ],
             selected: _mode,
             settings: ts,
             palette: p,
@@ -174,20 +186,23 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
       _ => p.accent,
     };
     final title = switch (_phase) {
-      _RPhase.idle => 'Нажмите, чтобы начать',
-      _RPhase.wait => 'Ждите…',
-      _RPhase.go => 'ЖМИТЕ!',
-      _RPhase.result => '$_lastMs мс',
-      _RPhase.early => 'Слишком рано!',
+      _RPhase.idle => _l.t('Нажмите, чтобы начать', 'Tap to start'),
+      _RPhase.wait => _l.t('Ждите…', 'Wait…'),
+      _RPhase.go => _l.t('ЖМИТЕ!', 'TAP!'),
+      _RPhase.result => _l.t('$_lastMs мс', '$_lastMs ms'),
+      _RPhase.early => _l.t('Слишком рано!', 'Too soon!'),
     };
     final sub = switch (_phase) {
-      _RPhase.idle => 'Когда экран станет зелёным, нажмите как можно быстрее',
-      _RPhase.wait => 'Не нажимайте, пока экран не позеленеет',
+      _RPhase.idle => _l.t('Когда экран станет зелёным, нажмите как можно быстрее',
+          'When the screen turns green, tap as fast as you can'),
+      _RPhase.wait => _l.t('Не нажимайте, пока экран не позеленеет',
+          'Do not tap before the screen turns green'),
       _RPhase.go => '',
       _RPhase.result => _lastMs < 220
-          ? 'Молния! Нажмите, чтобы повторить'
-          : 'Отлично! Нажмите, чтобы повторить',
-      _RPhase.early => 'Нажмите, чтобы попробовать снова',
+          ? _l.t('Молния! Нажмите, чтобы повторить', 'Lightning! Tap to retry')
+          : _l.t('Отлично! Нажмите, чтобы повторить', 'Great! Tap to retry'),
+      _RPhase.early => _l.t('Нажмите, чтобы попробовать снова',
+          'Tap to try again'),
     };
 
     return ListView(
@@ -240,9 +255,9 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   children: [
-                    Text('Последний',
+                    Text(_l.t('Последний', 'Last'),
                         style: TextStyle(fontSize: 12, color: p.muted)),
-                    Text(_lastMs > 0 ? '$_lastMs мс' : '—',
+                    Text(_lastMs > 0 ? _l.t('$_lastMs мс', '$_lastMs ms') : '—',
                         style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -259,9 +274,9 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   children: [
-                    Text('Рекорд',
+                    Text(_l.t('Рекорд', 'Best'),
                         style: TextStyle(fontSize: 12, color: p.muted)),
-                    Text(_bestMs > 0 ? '$_bestMs мс' : '—',
+                    Text(_bestMs > 0 ? _l.t('$_bestMs мс', '$_bestMs ms') : '—',
                         style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -300,7 +315,7 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
               child: Transform.rotate(
                 angle: pi,
                 child: Text(
-                  'Игрок 1: $_scoreA',
+                  _l.t('Игрок 1: $_scoreA', 'Player 1: $_scoreA'),
                   style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -327,8 +342,9 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
                 children: [
                   FilledButton(
                     onPressed: canStart ? _startDuel : null,
-                    child: Text(
-                        _duelPhase == _DPhase.ready ? 'Старт' : 'Ещё раунд'),
+                    child: Text(_duelPhase == _DPhase.ready
+                        ? _l.t('Старт', 'Start')
+                        : _l.t('Ещё раунд', 'Next round')),
                   ),
                   OutlinedButton(
                     onPressed: canStart
@@ -336,10 +352,12 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
                               _scoreA = 0;
                               _scoreB = 0;
                               _duelPhase = _DPhase.ready;
-                              _duelMsg = 'Счёт сброшен. Нажмите «Старт».';
+                              _duelMsg = _l.t(
+                                  'Счёт сброшен. Нажмите «Старт».',
+                                  'Score reset. Tap "Start".');
                             })
                         : null,
-                    child: const Text('Сбросить'),
+                    child: Text(_l.t('Сбросить', 'Reset')),
                   ),
                 ],
               ),
@@ -357,7 +375,7 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
               ),
               alignment: Alignment.center,
               child: Text(
-                'Игрок 2: $_scoreB',
+                _l.t('Игрок 2: $_scoreB', 'Player 2: $_scoreB'),
                 style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
@@ -460,6 +478,7 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
     final best = widget.storage.loadMemoryBest(_pairs);
     final finished = _matched.length == _deck.length;
 
@@ -467,7 +486,11 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         PillSelector<int>(
-          items: const [(6, '12 карт'), (8, '16 карт'), (10, '20 карт')],
+          items: [
+            (6, l.t('12 карт', '12 cards')),
+            (8, l.t('16 карт', '16 cards')),
+            (10, l.t('20 карт', '20 cards')),
+          ],
           selected: _pairs,
           settings: ts,
           palette: p,
@@ -479,11 +502,11 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
         const SizedBox(height: 12),
         Row(
           children: [
-            _stat(p, 'Ходы', '$_moves'),
+            _stat(p, l.t('Ходы', 'Moves'), '$_moves'),
             const SizedBox(width: 8),
-            _stat(p, 'Время', '${_seconds}с'),
+            _stat(p, l.t('Время', 'Time'), l.t('$_secondsс', '${_seconds}s')),
             const SizedBox(width: 8),
-            _stat(p, 'Рекорд', best > 0 ? '$best' : '—'),
+            _stat(p, l.t('Рекорд', 'Best'), best > 0 ? '$best' : '—'),
           ],
         ),
         const SizedBox(height: 12),
@@ -535,7 +558,8 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
             palette: p,
             padding: const EdgeInsets.all(14),
             child: Text(
-              'Победа! $_moves ходов за $_seconds с.',
+              l.t('Победа! $_moves ходов за $_seconds с.',
+                  'You win! $_moves moves in ${_seconds}s.'),
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w700, color: p.onBg),
@@ -546,7 +570,7 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
         FilledButton.icon(
           onPressed: _newGame,
           icon: const Icon(Icons.refresh),
-          label: const Text('Заново'),
+          label: Text(l.t('Заново', 'Restart')),
         ),
       ],
     );
@@ -656,6 +680,7 @@ class _MathGameWidgetState extends State<MathGameWidget> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -670,11 +695,11 @@ class _MathGameWidgetState extends State<MathGameWidget> {
         const SizedBox(height: 12),
         Row(
           children: [
-            _box(p, ts, 'Очки', '$_score'),
+            _box(p, ts, l.t('Очки', 'Score'), '$_score'),
             const SizedBox(width: 8),
-            _box(p, ts, 'Серия', '$_streak'),
+            _box(p, ts, l.t('Серия', 'Streak'), '$_streak'),
             const SizedBox(width: 8),
-            _box(p, ts, 'Рекорд', _best > 0 ? '$_best' : '—'),
+            _box(p, ts, l.t('Рекорд', 'Best'), _best > 0 ? '$_best' : '—'),
           ],
         ),
         const SizedBox(height: 14),
@@ -685,19 +710,22 @@ class _MathGameWidgetState extends State<MathGameWidget> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                Text('30 секунд',
+                Text(l.t('30 секунд', '30 seconds'),
                     style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
                         color: p.onBg)),
                 const SizedBox(height: 6),
                 Text(
-                  'Решайте примеры и выбирайте ответ. Ошибка отнимает 1 секунду.',
+                  l.t(
+                      'Решайте примеры и выбирайте ответ. Ошибка отнимает 1 секунду.',
+                      'Solve problems and pick the answer. Wrong answer costs 1 second.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, color: p.muted),
                 ),
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _start, child: const Text('Старт')),
+                FilledButton(
+                    onPressed: _start, child: Text(l.t('Старт', 'Start'))),
               ],
             ),
           )
@@ -758,16 +786,18 @@ class _MathGameWidgetState extends State<MathGameWidget> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                Text('Время вышло!',
+                Text(l.t('Время вышло!', 'Time is up!'),
                     style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
                         color: p.onBg)),
                 const SizedBox(height: 6),
-                Text('Результат: $_score',
+                Text(l.t('Результат: $_score', 'Score: $_score'),
                     style: TextStyle(fontSize: 17, color: p.readableAccent)),
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _start, child: const Text('Ещё раз')),
+                FilledButton(
+                    onPressed: _start,
+                    child: Text(l.t('Ещё раз', 'Play again'))),
               ],
             ),
           ),
@@ -868,21 +898,25 @@ class _TicTacToeGameWidgetState extends State<TicTacToeGameWidget> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
     final res = Ttt.evaluate(_board);
 
     final status = res.winner != null
-        ? 'Победили ${res.winner!.label}!'
+        ? l.t('Победили ${res.winner!.label}!', '${res.winner!.label} wins!')
         : res.full
-            ? 'Ничья!'
+            ? l.t('Ничья!', 'Draw!')
             : _cpuThinking
-                ? 'Компьютер думает…'
-                : 'Ход: ${_turn.label}';
+                ? l.t('Компьютер думает…', 'AI is thinking…')
+                : l.t('Ход: ${_turn.label}', 'Turn: ${_turn.label}');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         PillSelector<bool>(
-          items: const [(true, 'Против ИИ'), (false, 'Вдвоём')],
+          items: [
+            (true, l.t('Против ИИ', 'vs AI')),
+            (false, l.t('Вдвоём', '2 Players')),
+          ],
           selected: _vsCpu,
           settings: ts,
           palette: p,
@@ -898,7 +932,7 @@ class _TicTacToeGameWidgetState extends State<TicTacToeGameWidget> {
             Text(status,
                 style: TextStyle(
                     fontSize: 16, fontWeight: FontWeight.w700, color: p.onBg)),
-            Text('Побед над ИИ: $_cpuWins',
+            Text(l.t('Побед над ИИ: $_cpuWins', 'Wins vs AI: $_cpuWins'),
                 style: TextStyle(fontSize: 12.5, color: p.muted)),
           ],
         ),
@@ -953,7 +987,7 @@ class _TicTacToeGameWidgetState extends State<TicTacToeGameWidget> {
         FilledButton.icon(
           onPressed: _reset,
           icon: const Icon(Icons.refresh),
-          label: const Text('Новая партия'),
+          label: Text(l.t('Новая партия', 'New game')),
         ),
       ],
     );

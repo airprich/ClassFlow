@@ -55,13 +55,14 @@ object WidgetUpdater {
         val isIdle = status.kind == "after" || status.kind == "weekend"
         val isBreak = status.kind == "break"
 
+        val isEn = theme.language == "en"
         val accentOrBreak = if (isBreak) 0xFF10B981.toInt() else spec.accent
         val badgeText = when (status.kind) {
-            "lesson" -> "ИДЁТ УРОК"
-            "break" -> "ПЕРЕМЕНА"
-            "before" -> "СКОРО УРОК"
-            "weekend" -> "ВЫХОДНОЙ"
-            else -> "ДЕНЬ ЗАВЕРШЁН"
+            "lesson" -> if (isEn) "IN CLASS" else "ИДЁТ УРОК"
+            "break" -> if (isEn) "BREAK" else "ПЕРЕМЕНА"
+            "before" -> if (isEn) "SOON" else "СКОРО УРОК"
+            "weekend" -> if (isEn) "DAY OFF" else "ВЫХОДНОЙ"
+            else -> if (isEn) "ALL DONE" else "ДЕНЬ ЗАВЕРШЁН"
         }
 
         for (id in ids) {
@@ -174,7 +175,7 @@ object WidgetUpdater {
             } else {
                 rv.setViewVisibility(R.id.widget_timer, View.GONE)
                 rv.setViewVisibility(R.id.widget_idle_text, View.VISIBLE)
-                rv.setTextViewText(R.id.widget_idle_text, "Готово")
+                rv.setTextViewText(R.id.widget_idle_text, if (isEn) "Done" else "Готово")
                 rv.setTextColor(R.id.widget_idle_text, accentOrBreak)
             }
 

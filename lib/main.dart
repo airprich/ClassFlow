@@ -100,7 +100,8 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   void _checkPreBellNotification(DateTime now) {
     final leadMin = _settings.notifyBeforeBellMin;
     if (leadMin <= 0) return;
-    final live = computeLiveScheduleStatus(now, _schedule, _bells);
+    final live = computeLiveScheduleStatus(now, _schedule, _bells,
+        language: _settings.language);
     if (live.remainingSeconds <= 0) return;
     if (live.remainingSeconds <= leadMin * 60 &&
         live.remainingSeconds >= leadMin * 60 - 2) {
@@ -132,7 +133,8 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
         schedMap[entry.key.name] = entry.value.map((e) => e.toJson()).toList();
       }
       final themeMap = _settings.themeSettings.toJson()
-        ..['appShowRoom'] = _settings.showRoom;
+        ..['appShowRoom'] = _settings.showRoom
+        ..['appLanguage'] = _settings.language.name;
       await _widgetChannel.invokeMethod<void>('syncData', {
         'scheduleJson': jsonEncode(schedMap),
         'bellsJson': jsonEncode(_bells.map((e) => e.toJson()).toList()),

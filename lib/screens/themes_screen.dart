@@ -65,7 +65,7 @@ class ThemesScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            _LiveThemePreview(settings: s, palette: pal),
+            _LiveThemePreview(settings: s, palette: pal, l: l),
             const SizedBox(height: 16),
             Text(
               l.t('Готовые палитры', 'Color Palettes'),
@@ -156,7 +156,7 @@ class ThemesScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Новогодний декор',
+                      l.t('Новогодний декор', 'New Year Decor'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -165,7 +165,7 @@ class ThemesScreen extends StatelessWidget {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('Падающий снег',
+                      title: Text(l.t('Падающий снег', 'Falling snow'),
                           style: TextStyle(color: pal.onBg)),
                       value: s.newYearSnow,
                       onChanged: (v) =>
@@ -173,7 +173,7 @@ class ThemesScreen extends StatelessWidget {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('Новогодняя гирлянда',
+                      title: Text(l.t('Новогодняя гирлянда', 'Holiday garland'),
                           style: TextStyle(color: pal.onBg)),
                       value: s.newYearGarland,
                       onChanged: (v) =>
@@ -193,7 +193,7 @@ class ThemesScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Свои цвета (Custom)',
+                      l.t('Свои цвета (Custom)', 'Custom Colors'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -202,7 +202,7 @@ class ThemesScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     _SwatchRow(
-                      label: 'Фон',
+                      label: l.t('Фон', 'Background'),
                       colors: _bgSwatches,
                       selected: s.customBg,
                       palette: pal,
@@ -210,7 +210,7 @@ class ThemesScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     _SwatchRow(
-                      label: 'Акцент 1',
+                      label: l.t('Акцент 1', 'Accent 1'),
                       colors: _accentSwatches.where((c) => c != 0).toList(),
                       selected: s.customAccent,
                       palette: pal,
@@ -219,7 +219,7 @@ class ThemesScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     _SwatchRow(
-                      label: 'Акцент 2',
+                      label: l.t('Акцент 2', 'Accent 2'),
                       colors: _accentSwatches.where((c) => c != 0).toList(),
                       selected: s.customAccent2,
                       palette: pal,
@@ -239,7 +239,7 @@ class ThemesScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (s.themeId != 'custom') ...[
-                    _label(pal, 'Акцентный цвет'),
+                    _label(pal, l.t('Акцентный цвет', 'Accent color')),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -287,22 +287,24 @@ class ThemesScreen extends StatelessWidget {
                   ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('Тема как в системе',
+                    title: Text(l.t('Тема как в системе', 'Follow system theme'),
                         style: TextStyle(color: pal.onBg)),
-                    subtitle: Text('Светлая днём, тёмная ночью',
+                    subtitle: Text(
+                        l.t('Светлая днём, тёмная ночью',
+                            'Light by day, dark at night'),
                         style: TextStyle(fontSize: 12, color: pal.muted)),
                     value: s.followSystemTheme,
                     onChanged: (v) =>
                         onUpdateTheme(s.copyWith(followSystemTheme: v)),
                   ),
                   const SizedBox(height: 8),
-                  _label(pal, 'Размер текста'),
+                  _label(pal, l.t('Размер текста', 'Text size')),
                   const SizedBox(height: 8),
                   PillSelector<TextSizeOption>(
-                    items: const [
-                      (TextSizeOption.small, 'Мелкий'),
-                      (TextSizeOption.normal, 'Обычный'),
-                      (TextSizeOption.large, 'Крупный'),
+                    items: [
+                      (TextSizeOption.small, l.t('Мелкий', 'Small')),
+                      (TextSizeOption.normal, l.t('Обычный', 'Normal')),
+                      (TextSizeOption.large, l.t('Крупный', 'Large')),
                     ],
                     selected: settings.textSize,
                     settings: s,
@@ -311,10 +313,12 @@ class ThemesScreen extends StatelessWidget {
                         onUpdateSettings(settings.copyWith(textSize: v)),
                   ),
                   const SizedBox(height: 16),
-                  _label(pal, 'Форма карточек'),
+                  _label(pal, l.t('Форма карточек', 'Card shape')),
                   const SizedBox(height: 8),
                   PillSelector<CardShape>(
-                    items: CardShape.values.map((e) => (e, e.label)).toList(),
+                    items: CardShape.values
+                        .map((e) => (e, _cardShapeLabel(e, l)))
+                        .toList(),
                     selected: s.cardShape,
                     settings: s,
                     palette: pal,
@@ -322,20 +326,24 @@ class ThemesScreen extends StatelessWidget {
                   ),
 
                   const SizedBox(height: 16),
-                  _label(pal, 'Фон приложения'),
+                  _label(pal, l.t('Фон приложения', 'App background')),
                   const SizedBox(height: 8),
                   PillSelector<BgStyle>(
-                    items: BgStyle.values.map((e) => (e, e.label)).toList(),
+                    items: BgStyle.values
+                        .map((e) => (e, _bgStyleLabel(e, l)))
+                        .toList(),
                     selected: s.bgStyle,
                     settings: s,
                     palette: pal,
                     onSelect: (v) => onUpdateTheme(s.copyWith(bgStyle: v)),
                   ),
                   const SizedBox(height: 16),
-                  _label(pal, 'Скорость анимаций'),
+                  _label(pal, l.t('Скорость анимаций', 'Animation speed')),
                   const SizedBox(height: 8),
                   PillSelector<AnimMode>(
-                    items: AnimMode.values.map((e) => (e, e.label)).toList(),
+                    items: AnimMode.values
+                        .map((e) => (e, _animModeLabel(e, l)))
+                        .toList(),
                     selected: s.animation,
                     settings: s,
                     palette: pal,
@@ -345,7 +353,7 @@ class ThemesScreen extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _label(pal, 'Прозрачность карточек'),
+                      _label(pal, l.t('Прозрачность карточек', 'Card opacity')),
                       Text(
                         '${(s.cardAlpha * 100).round()}%',
                         style: TextStyle(
@@ -377,7 +385,26 @@ class ThemesScreen extends StatelessWidget {
         decoration: BoxDecoration(color: c, shape: BoxShape.circle),
       );
 
+  String _cardShapeLabel(CardShape e, AppL10n l) => switch (e) {
+        CardShape.sharp => l.t('Острые', 'Sharp'),
+        CardShape.soft => l.t('Мягкие', 'Soft'),
+        CardShape.pill => l.t('Округлые', 'Rounded'),
+      };
+
+  String _bgStyleLabel(BgStyle e, AppL10n l) => switch (e) {
+        BgStyle.solid => l.t('Сплошной', 'Solid'),
+        BgStyle.gradient => l.t('Градиент', 'Gradient'),
+        BgStyle.glow => l.t('Сияние', 'Glow'),
+      };
+
+  String _animModeLabel(AnimMode e, AppL10n l) => switch (e) {
+        AnimMode.off => l.t('Выкл', 'Off'),
+        AnimMode.smooth => l.t('Плавная', 'Smooth'),
+        AnimMode.snappy => l.t('Быстрая', 'Snappy'),
+      };
+
   Future<void> _pickCustomAccent(BuildContext context, ThemeSettings s) async {
+    final l = settings.l10n;
     final cur = s.accentOverride != 0 ? Color(s.accentOverride) : const Color(0xFF7C5CFF);
     final ctrl = TextEditingController(
       text: cur.toARGB32().toRadixString(16).substring(2).toUpperCase(),
@@ -385,7 +412,7 @@ class ThemesScreen extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Свой акцентный цвет (HEX)'),
+        title: Text(l.t('Свой акцентный цвет (HEX)', 'Custom Accent Color (HEX)')),
         content: TextField(
           controller: ctrl,
           maxLength: 6,
@@ -396,7 +423,8 @@ class ThemesScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.t('Отмена', 'Cancel'))),
           FilledButton(
             onPressed: () {
               final hex = ctrl.text.replaceAll('#', '').trim();
@@ -406,7 +434,7 @@ class ThemesScreen extends StatelessWidget {
               }
               Navigator.pop(ctx);
             },
-            child: const Text('Применить'),
+            child: Text(l.t('Применить', 'Apply')),
           ),
         ],
       ),
@@ -424,10 +452,15 @@ class ThemesScreen extends StatelessWidget {
 }
 
 class _LiveThemePreview extends StatelessWidget {
-  const _LiveThemePreview({required this.settings, required this.palette});
+  const _LiveThemePreview({
+    required this.settings,
+    required this.palette,
+    required this.l,
+  });
 
   final ThemeSettings settings;
   final ThemePalette palette;
+  final AppL10n l;
 
   @override
   Widget build(BuildContext context) {
@@ -449,7 +482,7 @@ class _LiveThemePreview extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'УРОК 2',
+                  l.t('УРОК 2', 'LESSON 2'),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -470,7 +503,7 @@ class _LiveThemePreview extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'Алгебра · каб. 304',
+            l.t('Алгебра · каб. 304', 'Algebra · rm. 304'),
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -479,7 +512,8 @@ class _LiveThemePreview extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Превью активной темы, шрифта и формы карточек',
+            l.t('Превью активной темы, шрифта и формы карточек',
+                'Preview of active theme, font, and card shape'),
             style: TextStyle(fontSize: 12.5, color: palette.muted),
           ),
         ],

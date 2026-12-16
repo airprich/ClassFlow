@@ -84,6 +84,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
     final pal = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final spec = specForWidget(s, pal);
@@ -91,6 +92,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
       DateTime.now(),
       widget.schedule,
       widget.bells,
+      language: widget.settings.language,
     );
     final isClassic = s.widgetStyle == WidgetStyle.classic;
 
@@ -100,7 +102,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('Виджеты рабочего стола'),
+          title: Text(l.t('Виджеты рабочего стола', 'Home Screen Widgets')),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -125,13 +127,14 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
               child: FilledButton.icon(
                 onPressed: _pinWidget,
                 icon: const Icon(Icons.add_to_home_screen, size: 18),
-                label: Text(
-                    'Добавить ${_sizeLabels[_previewSizeIndex]} на рабочий стол'),
+                label: Text(l.t(
+                    'Добавить ${_sizeLabels[_previewSizeIndex]} на рабочий стол',
+                    'Add ${_sizeLabels[_previewSizeIndex]} to home screen')),
               ),
             ),
             const SizedBox(height: 16),
             Text(
-              'Стиль виджета',
+              l.t('Стиль виджета', 'Widget style'),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -184,7 +187,8 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                 children: [
                   if (isClassic) ...[
                     Text(
-                      'Фон классического виджета',
+                      l.t('Фон классического виджета',
+                          'Classic widget background'),
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -192,7 +196,17 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                     ),
                     const SizedBox(height: 8),
                     PillSelector<WidgetBg>(
-                      items: WidgetBg.values.map((e) => (e, e.label)).toList(),
+                      items: WidgetBg.values
+                          .map((e) => (
+                                e,
+                                switch (e) {
+                                  WidgetBg.solid => l.t('Сплошной', 'Solid'),
+                                  WidgetBg.gradient =>
+                                    l.t('Градиент', 'Gradient'),
+                                  WidgetBg.glass => l.t('Стекло', 'Glass'),
+                                }
+                              ))
+                          .toList(),
                       selected: s.widgetBg,
                       settings: s,
                       palette: pal,
@@ -202,7 +216,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                     const SizedBox(height: 16),
                   ],
                   Text(
-                    'Что показывать на виджете',
+                    l.t('Что показывать на виджете', 'Widget content'),
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -210,14 +224,15 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('Кабинет', style: TextStyle(color: pal.onBg)),
+                    title: Text(l.t('Кабинет', 'Room'),
+                        style: TextStyle(color: pal.onBg)),
                     value: s.widgetShowRoom,
                     onChanged: (v) =>
                         widget.onUpdateTheme(s.copyWith(widgetShowRoom: v)),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('Следующий урок',
+                    title: Text(l.t('Следующий урок', 'Next class'),
                         style: TextStyle(color: pal.onBg)),
                     value: s.widgetShowNext,
                     onChanged: (v) =>
@@ -225,7 +240,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('Полоса прогресса',
+                    title: Text(l.t('Полоса прогресса', 'Progress bar'),
                         style: TextStyle(color: pal.onBg)),
                     value: s.widgetShowProgress,
                     onChanged: (v) =>
@@ -236,7 +251,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Прозрачность фона',
+                        l.t('Прозрачность фона', 'Background opacity'),
                         style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -262,7 +277,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Масштаб текста',
+                        l.t('Масштаб текста', 'Text scale'),
                         style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -286,7 +301,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Цвет текста',
+                    l.t('Цвет текста', 'Text color'),
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -346,6 +361,7 @@ class _LiveWidgetPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = appSettings.themeSettings;
+    final l = appSettings.l10n;
     final radius = BorderRadius.circular(22);
     final ts = s.widgetTextScale;
     final countdown =
@@ -468,7 +484,8 @@ class _LiveWidgetPreview extends StatelessWidget {
                 if (s.widgetShowNext)
                   Text(
                     live.nextLesson != null
-                        ? 'Далее: ${live.nextLesson!.subject}'
+                        ? l.t('Далее: ${live.nextLesson!.subject}',
+                            'Next: ${live.nextLesson!.subject}')
                         : live.statusLine,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -539,7 +556,9 @@ class _LiveWidgetPreview extends StatelessWidget {
                 if (s.widgetShowNext && live.nextLesson != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Далее: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})',
+                    l.t(
+                        'Далее: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})',
+                        'Next: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

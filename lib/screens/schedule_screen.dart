@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/default_data.dart';
 import '../models/classflow_models.dart';
+import '../utils/app_l10n.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
@@ -51,6 +52,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   void _openLessonDialog({LessonItem? existing}) {
+    final l = widget.settings.l10n;
     final dayLessons = widget.schedule[_selectedDay] ?? [];
     final nextNum = existing?.number ??
         (dayLessons.isEmpty
@@ -70,7 +72,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Добавить урок' : 'Редактировать урок'),
+        title: Text(existing == null
+            ? l.t('Добавить урок', 'Add class')
+            : l.t('Редактировать урок', 'Edit class')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -82,21 +86,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     child: TextField(
                       controller: numCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: '№'),
+                      decoration: InputDecoration(labelText: l.t('№', '#')),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: startCtrl,
-                      decoration: const InputDecoration(labelText: 'Начало'),
+                      decoration:
+                          InputDecoration(labelText: l.t('Начало', 'Start')),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: endCtrl,
-                      decoration: const InputDecoration(labelText: 'Конец'),
+                      decoration:
+                          InputDecoration(labelText: l.t('Конец', 'End')),
                     ),
                   ),
                 ],
@@ -104,18 +110,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               const SizedBox(height: 8),
               TextField(
                 controller: subjCtrl,
-                decoration: const InputDecoration(labelText: 'Предмет'),
+                decoration: InputDecoration(labelText: l.t('Предмет', 'Subject')),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: roomCtrl,
-                decoration: const InputDecoration(labelText: 'Кабинет'),
+                decoration: InputDecoration(labelText: l.t('Кабинет', 'Room')),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: hwCtrl,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Домашнее задание'),
+                decoration:
+                    InputDecoration(labelText: l.t('Домашнее задание', 'Homework')),
               ),
             ],
           ),
@@ -123,7 +130,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
+            child: Text(l.t('Отмена', 'Cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -154,7 +161,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               widget.onUpdateSchedule(nextSchedule);
               Navigator.pop(ctx);
             },
-            child: const Text('Сохранить'),
+            child: Text(l.t('Сохранить', 'Save')),
           ),
         ],
       ),
@@ -162,12 +169,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   void _openBellsDialog() {
+    final l = widget.settings.l10n;
     final draft = widget.bells.map((b) => b.copyWith()).toList();
     showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Расписание звонков'),
+          title: Text(l.t('Расписание звонков', 'Bell schedule')),
           content: SizedBox(
             width: double.maxFinite,
             child: SingleChildScrollView(
@@ -187,8 +195,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           Expanded(
                             child: TextFormField(
                               initialValue: draft[i].startTime,
-                              decoration: const InputDecoration(
-                                  isDense: true, labelText: 'Начало'),
+                              decoration: InputDecoration(
+                                  isDense: true,
+                                  labelText: l.t('Начало', 'Start')),
                               onChanged: (v) =>
                                   draft[i] = draft[i].copyWith(startTime: v),
                             ),
@@ -197,8 +206,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           Expanded(
                             child: TextFormField(
                               initialValue: draft[i].endTime,
-                              decoration: const InputDecoration(
-                                  isDense: true, labelText: 'Конец'),
+                              decoration: InputDecoration(
+                                  isDense: true, labelText: l.t('Конец', 'End')),
                               onChanged: (v) =>
                                   draft[i] = draft[i].copyWith(endTime: v),
                             ),
@@ -217,18 +226,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     generateBellsFromSettings(widget.settings));
                 Navigator.pop(ctx);
               },
-              child: const Text('Сгенерировать'),
+              child: Text(l.t('Сгенерировать', 'Generate')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Отмена'),
+              child: Text(l.t('Отмена', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
                 widget.onUpdateBells(draft);
                 Navigator.pop(ctx);
               },
-              child: const Text('Сохранить'),
+              child: Text(l.t('Сохранить', 'Save')),
             ),
           ],
         ),
@@ -260,9 +269,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
     const pad = kCardPadding;
-    final live =
-        computeLiveScheduleStatus(widget.now, widget.schedule, widget.bells);
+    final live = computeLiveScheduleStatus(
+        widget.now, widget.schedule, widget.bells,
+        language: widget.settings.language);
     final dayLessons = List<LessonItem>.from(widget.schedule[_selectedDay] ?? [])
       ..sort((a, b) => a.number.compareTo(b.number));
 
@@ -302,7 +313,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: _openBellsDialog,
-                child: const Text('Звонки'),
+                child: Text(l.t('Звонки', 'Bells')),
               ),
             ],
           ),
@@ -329,7 +340,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           color: selected ? p.accent : p.borderSubtle),
                     ),
                     child: Text(
-                      wd.short,
+                      l.weekdayShort(wd.key),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -348,7 +359,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           children: [
             Expanded(
               child: Text(
-                kWeekdays.firstWhere((w) => w.key == _selectedDay).full,
+                l.weekdayFull(_selectedDay),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -361,7 +372,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             FilledButton.icon(
               onPressed: () => _openLessonDialog(),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Урок'),
+              label: Text(l.t('Урок', 'Class')),
             ),
           ],
         ),
@@ -372,7 +383,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             palette: p,
             padding: const EdgeInsets.all(pad),
             child: Text(
-              'На этот день уроков нет. Нажмите «+ Урок», чтобы добавить.',
+              l.t('На этот день уроков нет. Нажмите «+ Урок», чтобы добавить.',
+                  'No classes on this day. Tap «+ Class» to add one.'),
               style: TextStyle(color: p.muted),
             ),
           )

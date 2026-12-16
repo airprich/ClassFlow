@@ -1,4 +1,5 @@
 import '../models/classflow_models.dart';
+import 'app_l10n.dart';
 
 /// Returns WeekdayKey or null if Sunday.
 WeekdayKey? getTodayWeekdayKey([DateTime? date]) {
@@ -41,8 +42,11 @@ String formatMMSS(int totalSeconds) {
   return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
 }
 
-String pluralMinutesAccusative(double minutes) {
+String pluralMinutesAccusative(double minutes, {AppLanguage lang = AppLanguage.ru}) {
   final m = minutes <= 0 ? 0 : minutes.ceil();
+  if (lang == AppLanguage.en) {
+    return m == 1 ? '$m min' : '$m min';
+  }
   final mod100 = m % 100;
   final mod10 = m % 10;
   if (mod100 >= 11 && mod100 <= 14) return '$m минут';
@@ -92,8 +96,10 @@ class LiveScheduleStatus {
 LiveScheduleStatus computeLiveScheduleStatus(
   DateTime now,
   WeeklySchedule schedule,
-  List<BellSlot> bells,
-) {
+  List<BellSlot> bells, {
+  AppLanguage language = AppLanguage.ru,
+}) {
+  final l = AppL10n(language);
   final todayKey = getTodayWeekdayKey(now);
 
   if (todayKey == null) {
@@ -104,18 +110,21 @@ LiveScheduleStatus computeLiveScheduleStatus(
     });
     return LiveScheduleStatus(
       kind: ScheduleKind.weekend,
-      kicker: 'Воскресенье',
-      headline: 'Выходной',
-      ringLabel: 'отдых перед неделей',
-      statusLine: 'Сегодня уроков нет',
+      kicker: l.t('Воскресенье', 'Sunday'),
+      headline: l.t('Выходной', 'Day off'),
+      ringLabel: l.t('отдых перед неделей', 'rest before the week'),
+      statusLine: l.t('Сегодня уроков нет', 'No classes today'),
       detailLine: monList.isNotEmpty
-          ? 'В понедельник 1 урок в ${monList.first.startTime} (${monList.first.subject})'
-          : 'Расписание на понедельник пока пусто',
+          ? l.t(
+              'В понедельник 1 урок в ${monList.first.startTime} (${monList.first.subject})',
+              'Monday 1st class at ${monList.first.startTime} (${monList.first.subject})')
+          : l.t('Расписание на понедельник пока пусто',
+              'Monday schedule is empty'),
       remainingSeconds: 0,
       progress: 100,
-      leftStatLabel: 'Первый урок Пн',
+      leftStatLabel: l.t('Первый урок Пн', 'Mon 1st class'),
       leftStatValue: monList.isNotEmpty ? monList.first.startTime : '—',
-      rightStatLabel: 'Уроков в Пн',
+      rightStatLabel: l.t('Уроков в Пн', 'Mon classes'),
       rightStatValue: '${monList.length}',
       currentLesson: null,
       nextLesson: monList.isNotEmpty ? monList.first : null,
@@ -139,28 +148,29 @@ LiveScheduleStatus computeLiveScheduleStatus(
               number: b.number,
               startTime: b.startTime,
               endTime: b.endTime,
-              subject: '${b.number} урок',
+              subject: l.t('${b.number} урок', 'Lesson ${b.number}'),
             ))
         .toList();
   }
 
   if (todayLessons.isEmpty) {
-    return const LiveScheduleStatus(
+    return LiveScheduleStatus(
       kind: ScheduleKind.after,
-      kicker: 'Расписание',
-      headline: 'Нет уроков',
-      ringLabel: 'свободный день',
-      statusLine: 'На сегодня уроки не заданы',
-      detailLine: 'Добавьте предметы во вкладке «Расписание»',
+      kicker: l.t('Расписание', 'Schedule'),
+      headline: l.t('Нет уроков', 'No classes'),
+      ringLabel: l.t('свободный день', 'free day'),
+      statusLine: l.t('На сегодня уроки не заданы', 'No classes set for today'),
+      detailLine: l.t('Добавьте предметы во вкладке «Расписание»',
+          'Add subjects in the Schedule tab'),
       remainingSeconds: 0,
       progress: 0,
-      leftStatLabel: 'Начало',
+      leftStatLabel: l.t('Начало', 'Start'),
       leftStatValue: '—',
-      rightStatLabel: 'Конец',
+      rightStatLabel: l.t('Конец', 'End'),
       rightStatValue: '—',
       currentLesson: null,
       nextLesson: null,
-      todayLessons: [],
+      todayLessons: const [],
     );
   }
 
@@ -179,16 +189,20 @@ LiveScheduleStatus computeLiveScheduleStatus(
         : 0;
     return LiveScheduleStatus(
       kind: ScheduleKind.before,
-      kicker: 'Скоро урок ${firstLesson.number}${firstLesson.room.isNotEmpty ? ' · ${firstLesson.room}' : ''}',
+      kicker: l.t('Скоро урок ${firstLesson.number}', 'Soon: lesson ${firstLesson.number}') +
+          (firstLesson.room.isNotEmpty ? ' · ${firstLesson.room}' : ''),
       headline: firstLesson.subject,
-      ringLabel: 'до начала урока',
-      statusLine: 'Первый урок — ${firstLesson.subject}',
-      detailLine: 'Начало через ${pluralMinutesAccusative(remMin)}',
+      ringLabel: l.t('до начала урока', 'until class starts'),
+      statusLine: l.t('Первый урок — ${firstLesson.subject}',
+          'First class — ${firstLesson.subject}'),
+      detailLine: l.t(
+          'Начало через ${pluralMinutesAccusative(remMin, lang: language)}',
+          'Starts in ${pluralMinutesAccusative(remMin, lang: language)}'),
       remainingSeconds: remSec,
       progress: progress,
-      leftStatLabel: 'Начало урока',
+      leftStatLabel: l.t('Начало урока', 'Class starts'),
       leftStatValue: firstLesson.startTime,
-      rightStatLabel: 'Конец уроков',
+      rightStatLabel: l.t('Конец уроков', 'Classes end'),
       rightStatValue: lastLesson.endTime,
       currentLesson: null,
       nextLesson: firstLesson,
@@ -199,16 +213,19 @@ LiveScheduleStatus computeLiveScheduleStatus(
   if (nowSec >= lastEndSec) {
     return LiveScheduleStatus(
       kind: ScheduleKind.after,
-      kicker: 'Всего уроков: ${todayLessons.length}',
-      headline: 'Уроки закончились',
-      ringLabel: 'на сегодня всё',
-      statusLine: 'Все занятия на сегодня завершены',
-      detailLine: 'Последний звонок прозвенел в ${lastLesson.endTime}',
+      kicker: l.t('Всего уроков: ${todayLessons.length}',
+          'Total classes: ${todayLessons.length}'),
+      headline: l.t('Уроки закончились', 'Classes are over'),
+      ringLabel: l.t('на сегодня всё', 'all done for today'),
+      statusLine: l.t('Все занятия на сегодня завершены',
+          'All classes for today are finished'),
+      detailLine: l.t('Последний звонок прозвенел в ${lastLesson.endTime}',
+          'Last bell rang at ${lastLesson.endTime}'),
       remainingSeconds: 0,
       progress: 100,
-      leftStatLabel: 'Первый урок',
+      leftStatLabel: l.t('Первый урок', 'First class'),
       leftStatValue: firstLesson.startTime,
-      rightStatLabel: 'Конец уроков',
+      rightStatLabel: l.t('Конец уроков', 'Classes end'),
       rightStatValue: lastLesson.endTime,
       currentLesson: null,
       nextLesson: null,
@@ -229,18 +246,26 @@ LiveScheduleStatus computeLiveScheduleStatus(
       final nextLesson = i + 1 < todayLessons.length ? todayLessons[i + 1] : null;
       return LiveScheduleStatus(
         kind: ScheduleKind.lesson,
-        kicker: 'Урок ${lesson.number}${lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
+        kicker: l.t('Урок ${lesson.number}', 'Lesson ${lesson.number}') +
+            (lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''),
         headline: lesson.subject,
-        ringLabel: nextLesson != null ? 'до перемены' : 'до конца урока',
-        statusLine: 'Сейчас идёт: ${lesson.subject}',
+        ringLabel: nextLesson != null
+            ? l.t('до перемены', 'until break')
+            : l.t('до конца урока', 'until class ends'),
+        statusLine: l.t('Сейчас идёт: ${lesson.subject}',
+            'In progress: ${lesson.subject}'),
         detailLine: nextLesson != null
-            ? 'До перемены ${pluralMinutesAccusative(remMin)} · Далее ${nextLesson.subject}'
-            : 'Последний урок · до конца ${pluralMinutesAccusative(remMin)}',
+            ? l.t(
+                'До перемены ${pluralMinutesAccusative(remMin, lang: language)} · Далее ${nextLesson.subject}',
+                'Break in ${pluralMinutesAccusative(remMin, lang: language)} · Next: ${nextLesson.subject}')
+            : l.t(
+                'Последний урок · до конца ${pluralMinutesAccusative(remMin, lang: language)}',
+                'Last class · ${pluralMinutesAccusative(remMin, lang: language)} left'),
         remainingSeconds: remSec,
         progress: ((elapsed / total) * 100).round().clamp(0, 100),
-        leftStatLabel: 'Конец урока',
+        leftStatLabel: l.t('Конец урока', 'Class ends'),
         leftStatValue: lesson.endTime,
-        rightStatLabel: 'Конец уроков',
+        rightStatLabel: l.t('Конец уроков', 'Classes end'),
         rightStatValue: lastLesson.endTime,
         currentLesson: lesson,
         nextLesson: nextLesson,
@@ -258,16 +283,20 @@ LiveScheduleStatus computeLiveScheduleStatus(
         final remMin = (remSec / 60).ceilToDouble();
         return LiveScheduleStatus(
           kind: ScheduleKind.breakTime,
-          kicker: 'Перемена · после ${lesson.number} урока',
-          headline: 'Перемена',
-          ringLabel: 'до конца перемены',
-          statusLine: 'Следующий: ${next.subject}${next.room.isNotEmpty ? ' (${next.room})' : ''}',
-          detailLine: 'До начала ${next.number} урока ${pluralMinutesAccusative(remMin)}',
+          kicker: l.t('Перемена · после ${lesson.number} урока',
+              'Break · after lesson ${lesson.number}'),
+          headline: l.t('Перемена', 'Break'),
+          ringLabel: l.t('до конца перемены', 'until break ends'),
+          statusLine: l.t('Следующий: ', 'Next: ') +
+              '${next.subject}${next.room.isNotEmpty ? ' (${next.room})' : ''}',
+          detailLine: l.t(
+              'До начала ${next.number} урока ${pluralMinutesAccusative(remMin, lang: language)}',
+              'Lesson ${next.number} starts in ${pluralMinutesAccusative(remMin, lang: language)}'),
           remainingSeconds: remSec,
           progress: ((elapsed / total) * 100).round().clamp(0, 100),
-          leftStatLabel: 'Начало урока',
+          leftStatLabel: l.t('Начало урока', 'Next starts'),
           leftStatValue: next.startTime,
-          rightStatLabel: 'Конец уроков',
+          rightStatLabel: l.t('Конец уроков', 'Classes end'),
           rightStatValue: lastLesson.endTime,
           currentLesson: null,
           nextLesson: next,
@@ -279,16 +308,17 @@ LiveScheduleStatus computeLiveScheduleStatus(
 
   return LiveScheduleStatus(
     kind: ScheduleKind.after,
-    kicker: 'Расписание',
-    headline: 'Уроки закончились',
-    ringLabel: 'на сегодня всё',
-    statusLine: 'Все занятия завершены',
-    detailLine: 'Последний урок закончился в ${lastLesson.endTime}',
+    kicker: l.t('Расписание', 'Schedule'),
+    headline: l.t('Уроки закончились', 'Classes are over'),
+    ringLabel: l.t('на сегодня всё', 'all done for today'),
+    statusLine: l.t('Все занятия завершены', 'All classes finished'),
+    detailLine: l.t('Последний урок закончился в ${lastLesson.endTime}',
+        'Last class ended at ${lastLesson.endTime}'),
     remainingSeconds: 0,
     progress: 100,
-    leftStatLabel: 'Начало',
+    leftStatLabel: l.t('Начало', 'Start'),
     leftStatValue: firstLesson.startTime,
-    rightStatLabel: 'Конец уроков',
+    rightStatLabel: l.t('Конец уроков', 'Classes end'),
     rightStatValue: lastLesson.endTime,
     currentLesson: null,
     nextLesson: null,

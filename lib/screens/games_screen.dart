@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/classflow_models.dart';
 import '../services/storage_service.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
@@ -32,15 +33,16 @@ class _GamesScreenState extends State<GamesScreen> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
 
     if (_activeGame != null) {
-      const titles = [
+      final titles = [
         '2048',
-        'Сапёр',
-        'Реакция',
-        'Память',
-        'Быстрый счёт',
-        'Крестики-нолики',
+        l.t('Сапёр', 'Minesweeper'),
+        l.t('Реакция', 'Reaction'),
+        l.t('Память', 'Memory'),
+        l.t('Быстрый счёт', 'Quick Math'),
+        l.t('Крестики-нолики', 'Tic-Tac-Toe'),
       ];
       return Column(
         children: [
@@ -93,25 +95,56 @@ class _GamesScreenState extends State<GamesScreen> {
     final tttWins = widget.storage.loadTttWins();
 
     final games = [
-      ('🧩', '2048', 'Собирай плитки до 2048', best2048 > 0 ? 'Рекорд: $best2048' : 'Офлайн'),
-      ('💣', 'Сапёр', '9×9 и 12×12 без спешки', 'Классика'),
-      ('⚡', 'Реакция', 'Соло и дуэль вдвоём', bestReact > 0 ? 'Рекорд: $bestReact мс' : '1 или 2 игрока'),
-      ('🧠', 'Память', 'Найди все пары карточек', '12 / 16 / 20 карт'),
-      ('➕', 'Быстрый счёт', 'Примеры за 30 секунд', bestMath > 0 ? 'Рекорд: $bestMath' : 'На скорость'),
-      ('❌', 'Крестики-нолики', 'Против ИИ или вдвоём', 'Побед: $tttWins'),
+      (
+        '🧩',
+        '2048',
+        l.t('Собирай плитки до 2048', 'Merge tiles to 2048'),
+        best2048 > 0 ? l.t('Рекорд: $best2048', 'Best: $best2048') : l.t('Офлайн', 'Offline')
+      ),
+      (
+        '💣',
+        l.t('Сапёр', 'Minesweeper'),
+        l.t('9×9 и 12×12 без спешки', '9×9 and 12×12 classic'),
+        l.t('Классика', 'Classic')
+      ),
+      (
+        '⚡',
+        l.t('Реакция', 'Reaction'),
+        l.t('Соло и дуэль вдвоём', 'Solo & 2-player duel'),
+        bestReact > 0 ? l.t('Рекорд: $bestReact мс', 'Best: $bestReact ms') : l.t('1 или 2 игрока', '1 or 2 players')
+      ),
+      (
+        '🧠',
+        l.t('Память', 'Memory'),
+        l.t('Найди все пары карточек', 'Find all matching pairs'),
+        l.t('12 / 16 / 20 карт', '12 / 16 / 20 cards')
+      ),
+      (
+        '➕',
+        l.t('Быстрый счёт', 'Quick Math'),
+        l.t('Примеры за 30 секунд', '30-second math sprint'),
+        bestMath > 0 ? l.t('Рекорд: $bestMath', 'Best: $bestMath') : l.t('На скорость', 'Speed run')
+      ),
+      (
+        '❌',
+        l.t('Крестики-нолики', 'Tic-Tac-Toe'),
+        l.t('Против ИИ или вдвоём', 'vs AI or 2 players'),
+        l.t('Побед: $tttWins', 'Wins: $tttWins')
+      ),
     ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         Text(
-          'Игры на перемене',
+          l.t('Игры на перемене', 'Break Games'),
           style: TextStyle(
               fontSize: 19, fontWeight: FontWeight.w700, color: p.onBg),
         ),
         const SizedBox(height: 2),
         Text(
-          '6 офлайн-игр · Рекорды сохраняются автоматически',
+          l.t('6 офлайн-игр · Рекорды сохраняются автоматически',
+              '6 offline games · High scores saved automatically'),
           style: TextStyle(fontSize: 12.5, color: p.muted),
         ),
         const SizedBox(height: 12),
@@ -404,25 +437,26 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
   Widget build(BuildContext context) {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
+    final l = widget.settings.l10n;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         Row(
           children: [
-            _scoreBox(p, 'Счёт', '$_score'),
+            _scoreBox(p, l.t('Счёт', 'Score'), '$_score'),
             const SizedBox(width: 8),
-            _scoreBox(p, 'Рекорд', '$_best'),
+            _scoreBox(p, l.t('Рекорд', 'Best'), '$_best'),
             const Spacer(),
             IconButton.outlined(
               onPressed: _prevGrid != null ? _undo : null,
-              tooltip: 'Отменить ход',
+              tooltip: l.t('Отменить ход', 'Undo'),
               icon: const Icon(Icons.undo),
             ),
             const SizedBox(width: 4),
             FilledButton.icon(
               onPressed: _newGame,
               icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Заново'),
+              label: Text(l.t('Заново', 'Restart')),
             ),
           ],
         ),
@@ -494,16 +528,16 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
                       ),
                       if (_won && !_keepPlaying)
                         _overlay(
-                          'Победа! 2048!',
-                          'Отличный результат!',
-                          'Играть дальше',
+                          l.t('Победа! 2048!', 'You win! 2048!'),
+                          l.t('Отличный результат!', 'Awesome score!'),
+                          l.t('Играть дальше', 'Keep playing'),
                           () => setState(() => _keepPlaying = true),
                         ),
                       if (_gameOver)
                         _overlay(
-                          'Игра окончена',
-                          'Счёт: $_score',
-                          'Новая игра',
+                          l.t('Игра окончена', 'Game over'),
+                          l.t('Счёт: $_score', 'Score: $_score'),
+                          l.t('Новая игра', 'New game'),
                           _newGame,
                         ),
                     ],
@@ -515,7 +549,8 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Свайпайте по полю или используйте кнопки ниже',
+          l.t('Свайпайте по полю или используйте кнопки ниже',
+              'Swipe the board or use the buttons below'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: p.muted),
         ),
@@ -756,6 +791,7 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
+    final l = widget.settings.l10n;
     var flags = 0;
     for (final row in _board) {
       for (final c in row) {
@@ -793,7 +829,9 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
               children: [
                 FilterChip(
                   selected: _flagMode,
-                  label: Text(_flagMode ? 'Флаг 🚩' : 'Копать'),
+                  label: Text(_flagMode
+                      ? l.t('Флаг 🚩', 'Flag 🚩')
+                      : l.t('Копать', 'Dig')),
                   onSelected: (v) => setState(() => _flagMode = v),
                 ),
                 const SizedBox(width: 6),
@@ -807,11 +845,13 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Мины: ${_minesCount - flags}',
+            Text(l.t('Мины: ${_minesCount - flags}', 'Mines: ${_minesCount - flags}'),
                 style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
-            Text('Время: $_elapsedSec с',
+            Text(l.t('Время: $_elapsedSec с', 'Time: ${_elapsedSec}s'),
                 style: TextStyle(color: p.onBg, fontWeight: FontWeight.w600)),
-            Text('Рекорд: ${_bestSec != null ? '$_bestSec с' : '—'}',
+            Text(
+                l.t('Рекорд: ${_bestSec != null ? '$_bestSec с' : '—'}',
+                    'Best: ${_bestSec != null ? '${_bestSec}s' : '—'}'),
                 style: TextStyle(
                     color: p.readableAccent, fontWeight: FontWeight.w600)),
           ],
@@ -889,14 +929,16 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
                 Expanded(
                   child: Text(
                     _won
-                        ? 'Победа за $_elapsedSec с!'
-                        : 'Бум! Вы наткнулись на мину.',
+                        ? l.t('Победа за $_elapsedSec с!', 'Won in ${_elapsedSec}s!')
+                        : l.t('Бум! Вы наткнулись на мину.',
+                            'Boom! You hit a mine.'),
                     style:
                         TextStyle(fontWeight: FontWeight.w700, color: p.onBg),
                   ),
                 ),
                 FilledButton(
-                    onPressed: _resetGame, child: const Text('Ещё раз')),
+                    onPressed: _resetGame,
+                    child: Text(l.t('Ещё раз', 'Play again'))),
               ],
             ),
           ),
