@@ -26,7 +26,9 @@ jobs:
           cache: true
 
       - name: Generate Android project files
-        run: flutter create --platforms android --org com.classflow --project-name classflow .
+        run: |
+          flutter create --no-pub --platforms android --org com.classflow --project-name classflow /tmp/cf_tpl
+          cp -r /tmp/cf_tpl/android ./android
 
       - name: Configure AndroidManifest permissions and label
         run: |

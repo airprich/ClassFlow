@@ -188,7 +188,7 @@ class _BossModeOverlayState extends State<BossModeOverlay> {
                 border: Border.all(color: border),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Text(
+              child: Text(
                 'E_k = (3/2) · k · T,   k = 1.38 · 10⁻²³ Дж/К\n'
                 'p = (1/3) · m₀ · n · v² = n · k · T\n'
                 'p · V = (m / M) · R · T   (Менделеев — Клапейрон)\n'
