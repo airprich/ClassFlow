@@ -34,6 +34,8 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   int _previewSizeIndex = 1; // 0: 2x2, 1: 4x2, 2: 4x4, 3: 2x1 Лок
   Uint8List? _nativeArtBytes;
   String _nativeArtKey = '';
+  final Map<String, Uint8List> _styleCardArt = {};
+  double _styleCardAlpha = -1;
 
   static const _nativeStyles = [
     WidgetStyle.classic,
@@ -101,6 +103,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   void initState() {
     super.initState();
     _loadNativePreviewArt();
+    _loadAllStyleCards();
   }
 
   @override
@@ -111,6 +114,37 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
         oldWidget.settings.themeSettings.widgetAlpha !=
             widget.settings.themeSettings.widgetAlpha) {
       _loadNativePreviewArt();
+    }
+    if (oldWidget.settings.themeSettings.widgetAlpha !=
+        widget.settings.themeSettings.widgetAlpha) {
+      _loadAllStyleCards();
+    }
+  }
+
+  Future<void> _loadAllStyleCards() async {
+    final alpha = widget.settings.themeSettings.widgetAlpha;
+    if ((_styleCardAlpha - alpha).abs() < 0.005 && _styleCardArt.isNotEmpty) {
+      return;
+    }
+    _styleCardAlpha = alpha;
+    for (final st in _nativeStyles) {
+      if (st == WidgetStyle.classic) continue;
+      try {
+        final bytes = await _channel.invokeMethod<Uint8List>(
+          'renderWidgetStyleArt',
+          {
+            'style': st.name,
+            'size': '4x2',
+            'alpha': alpha,
+            'widthDp': 320.0,
+            'heightDp': 150.0,
+          },
+        );
+        if (!mounted) return;
+        if (bytes != null) {
+          setState(() => _styleCardArt[st.name] = bytes);
+        }
+      } catch (_) {}
     }
   }
 
@@ -222,34 +256,162 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
             ),
             const SizedBox(height: 10),
             SizedBox(
-              height: 42,
+              height: 156,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _nativeStyles.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
                 itemBuilder: (context, i) {
                   final st = _nativeStyles[i];
                   final sel = s.widgetStyle == st;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(50),
+                  final cardSpec = specForWidget(s.copyWith(widgetStyle: st), pal);
+                  final art = st == WidgetStyle.classic ? null : _styleCardArt[st.name];
+                  return GestureDetector(
                     onTap: () => widget.onUpdateTheme(s.copyWith(widgetStyle: st)),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: sel ? pal.accent : pal.inset,
-                        borderRadius: BorderRadius.circular(50),
-                        border: Border.all(
-                          color: sel ? pal.accent : pal.borderSubtle,
-                        ),
-                      ),
-                      child: Text(
-                        st.label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: sel ? pal.accentFg : pal.onBg,
-                        ),
+                    child: SizedBox(
+                      width: 288,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AspectRatio(
+                            aspectRatio: 320.0 / 150.0,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: sel ? pal.accent : pal.borderSubtle,
+                                  width: sel ? 2.5 : 1.0,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (art != null)
+                                      Image.memory(
+                                        art,
+                                        fit: BoxFit.fill,
+                                        gaplessPlayback: true,
+                                      )
+                                    else
+                                      Container(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [cardSpec.bgA, cardSpec.bgB],
+                                          ),
+                                        ),
+                                      ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 10),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            flex: 60,
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  st.label,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: cardSpec.mutedColor,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '10:25',
+                                                  style: TextStyle(
+                                                    fontSize: 24,
+                                                    height: 1.05,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: cardSpec.textColor,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures()
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  l.t('Математика', 'Mathematics'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: cardSpec.textColor,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Expanded(
+                                            flex: 40,
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.end,
+                                              children: [
+                                                Text(
+                                                  '18:40',
+                                                  style: TextStyle(
+                                                    fontSize: 18,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: cardSpec.accent,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures()
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  l.t('до звонка', 'left'),
+                                                  maxLines: 1,
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    color: cardSpec.mutedColor,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (sel)
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.all(4),
+                                          decoration: BoxDecoration(
+                                            color: pal.accent,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            Icons.check_rounded,
+                                            size: 14,
+                                            color: pal.accentFg,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -457,11 +619,13 @@ class _LiveWidgetPreview extends StatelessWidget {
     final isStyled4x2 =
         sizeIndex == 1 && s.widgetStyle != WidgetStyle.classic;
 
+    // Exact aspect ratios matching _dimsForIndex in _WidgetsScreenState:
+    // 0: 160x160 (1:1), 1: 320x150, 2: 320x300, 3: 220x76
     final (targetW, targetH) = switch (sizeIndex) {
       0 => (176.0, 176.0),
-      2 => (340.0, 310.0),
-      3 => (240.0, 84.0),
-      _ => (340.0, 160.0),
+      2 => (320.0, 300.0),
+      3 => (240.0, 240.0 * 76.0 / 220.0),
+      _ => (320.0, 150.0),
     };
 
     return Center(
@@ -477,7 +641,7 @@ class _LiveWidgetPreview extends StatelessWidget {
                 if (nativeArtBytes != null)
                   Image.memory(
                     nativeArtBytes!,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.fill,
                     gaplessPlayback: true,
                   )
                 else
