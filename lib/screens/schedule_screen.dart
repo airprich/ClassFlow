@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../data/default_data.dart';
 import '../models/classflow_models.dart';
 import '../utils/app_l10n.dart';
+import '../utils/schedule_ocr_parser.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
@@ -29,7 +32,10 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
+  static const _channel = MethodChannel('com.classflow.app/widgets');
+  final _picker = ImagePicker();
   late WeekdayKey _selectedDay;
+  bool _ocrBusy = false;
 
   @override
   void initState() {
@@ -254,6 +260,237 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     widget.onUpdateSchedule(nextSchedule);
   }
 
+  Future<void> _scanScheduleFromPhoto() async {
+    final l = widget.settings.l10n;
+    final src = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text(l.t('Выбрать из галереи', 'Choose from gallery')),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text(l.t('Сфотографировать расписание', 'Take a photo')),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (src == null) return;
+
+    try {
+      final file = await _picker.pickImage(
+        source: src,
+        maxWidth: 2400,
+        maxHeight: 2400,
+        imageQuality: 95,
+      );
+      if (file == null) return;
+
+      setState(() => _ocrBusy = true);
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'recognizeScheduleImage',
+        {'path': file.path},
+      );
+      if (!mounted) return;
+      setState(() => _ocrBusy = false);
+
+      final text = (raw?['text'] ?? '').toString();
+      final imgW = (raw?['imgW'] as num?)?.toInt() ?? 0;
+      final rawLines = (raw?['lines'] as List<dynamic>?) ?? const [];
+      final lines = rawLines
+          .whereType<Map<dynamic, dynamic>>()
+          .map(OcrTextLine.fromMap)
+          .toList();
+
+      final parsed = ScheduleOcrParser.parse(
+        rawText: text,
+        lines: lines,
+        imgW: imgW,
+        fallbackDay: _selectedDay,
+        bells: widget.bells,
+        lessonDurationMin: widget.settings.lessonDurationMin,
+      );
+
+      await _showOcrPreviewDialog(parsed);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _ocrBusy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l.t('Ошибка распознавания: $e', 'OCR error: $e')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showOcrPreviewDialog(ScheduleOcrResult parsed) async {
+    final l = widget.settings.l10n;
+    final draft = <WeekdayKey, List<LessonItem>>{};
+    for (final e in parsed.byDay.entries) {
+      draft[e.key] = List<LessonItem>.from(e.value);
+    }
+    var replaceDays = true;
+    var showRaw = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final daysWithItems = WeekdayKey.values
+              .where((d) => (draft[d] ?? const []).isNotEmpty)
+              .toList();
+          final total =
+              draft.values.fold<int>(0, (sum, list) => sum + list.length);
+
+          return AlertDialog(
+            title: Text(l.t('Распознано уроков: $total',
+                'Recognized classes: $total')),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 400,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (total == 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          l.t(
+                            'Не удалось выделить уроки автоматически. Попробуйте сделать более чёткое и ровное фото или обрежьте лишние поля.',
+                            'Could not extract classes automatically. Try a sharper, straighter photo or crop extra margins.',
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    if (total > 0) ...[
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l.t('Заменить найденные дни',
+                              'Replace matched days'),
+                          style: const TextStyle(fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          replaceDays
+                              ? l.t('Старые уроки в этих днях будут заменены',
+                                  'Existing classes on these days will be replaced')
+                              : l.t('Уроки добавятся к уже существующим',
+                                  'Classes will be appended to existing ones'),
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        value: replaceDays,
+                        onChanged: (v) => setLocal(() => replaceDays = v),
+                      ),
+                      const Divider(),
+                    ],
+                    for (final day in daysWithItems) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, bottom: 4),
+                        child: Text(
+                          l.weekdayFull(day),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 14),
+                        ),
+                      ),
+                      for (var i = 0; i < draft[day]!.length; i++)
+                        Builder(builder: (_) {
+                          final item = draft[day]![i];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              radius: 13,
+                              child: Text('${item.number}',
+                                  style: const TextStyle(fontSize: 11)),
+                            ),
+                            title: Text(
+                              item.subject,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              '${item.startTime}–${item.endTime}${item.room.isNotEmpty ? ' · ${item.room}' : ''}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.close, size: 17),
+                              onPressed: () => setLocal(() {
+                                draft[day]!.removeAt(i);
+                              }),
+                            ),
+                          );
+                        }),
+                    ],
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => setLocal(() => showRaw = !showRaw),
+                      icon: Icon(
+                          showRaw ? Icons.expand_less : Icons.expand_more,
+                          size: 18),
+                      label: Text(l.t('Сырой текст OCR', 'Raw OCR text')),
+                    ),
+                    if (showRaw)
+                      SelectableText(
+                        parsed.rawText.trim().isEmpty
+                            ? l.t('(пусто)', '(empty)')
+                            : parsed.rawText.trim(),
+                        style: const TextStyle(
+                            fontSize: 11.5, fontFamily: 'monospace'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l.t('Отмена', 'Cancel')),
+              ),
+              if (total > 0)
+                FilledButton(
+                  onPressed: () {
+                    final nextSchedule =
+                        Map<WeekdayKey, List<LessonItem>>.from(widget.schedule);
+                    for (final entry in draft.entries) {
+                      if (entry.value.isEmpty) continue;
+                      if (replaceDays) {
+                        nextSchedule[entry.key] = entry.value;
+                      } else {
+                        final combined = [
+                          ...(nextSchedule[entry.key] ?? <LessonItem>[]),
+                          ...entry.value,
+                        ]..sort((a, b) => a.number.compareTo(b.number));
+                        nextSchedule[entry.key] = combined;
+                      }
+                    }
+                    widget.onUpdateSchedule(nextSchedule);
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(l.t('Расписание обновлено ($total ур.)',
+                            'Schedule updated ($total classes)')),
+                      ),
+                    );
+                  },
+                  child: Text(l.t('Применить', 'Apply')),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   void _toggleDone(String id) {
     final nextSchedule =
         Map<WeekdayKey, List<LessonItem>>.from(widget.schedule);
@@ -369,6 +606,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ),
             ),
+            FilledButton.tonalIcon(
+              onPressed: _ocrBusy ? null : _scanScheduleFromPhoto,
+              icon: _ocrBusy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.document_scanner_outlined, size: 18),
+              label: Text(l.t('С фото', 'From photo')),
+            ),
+            const SizedBox(width: 8),
             FilledButton.icon(
               onPressed: () => _openLessonDialog(),
               icon: const Icon(Icons.add, size: 18),

@@ -287,8 +287,7 @@ LiveScheduleStatus computeLiveScheduleStatus(
               'Break · after lesson ${lesson.number}'),
           headline: l.t('Перемена', 'Break'),
           ringLabel: l.t('до конца перемены', 'until break ends'),
-          statusLine: l.t('Следующий: ', 'Next: ') +
-              '${next.subject}${next.room.isNotEmpty ? ' (${next.room})' : ''}',
+          statusLine: '${l.t('Следующий: ', 'Next: ')}${next.subject}${next.room.isNotEmpty ? ' (${next.room})' : ''}',
           detailLine: l.t(
               'До начала ${next.number} урока ${pluralMinutesAccusative(remMin, lang: language)}',
               'Lesson ${next.number} starts in ${pluralMinutesAccusative(remMin, lang: language)}'),

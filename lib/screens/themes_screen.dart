@@ -386,21 +386,22 @@ class ThemesScreen extends StatelessWidget {
       );
 
   String _cardShapeLabel(CardShape e, AppL10n l) => switch (e) {
-        CardShape.sharp => l.t('Острые', 'Sharp'),
+        CardShape.square => l.t('Квадрат', 'Square'),
         CardShape.soft => l.t('Мягкие', 'Soft'),
-        CardShape.pill => l.t('Округлые', 'Rounded'),
+        CardShape.round => l.t('Круглые', 'Round'),
+        CardShape.pill => l.t('Капсулы', 'Pill'),
       };
 
   String _bgStyleLabel(BgStyle e, AppL10n l) => switch (e) {
-        BgStyle.solid => l.t('Сплошной', 'Solid'),
+        BgStyle.solid => l.t('Цвет', 'Solid'),
         BgStyle.gradient => l.t('Градиент', 'Gradient'),
-        BgStyle.glow => l.t('Сияние', 'Glow'),
+        BgStyle.aurora => l.t('Сияние', 'Glow'),
       };
 
   String _animModeLabel(AnimMode e, AppL10n l) => switch (e) {
         AnimMode.off => l.t('Выкл', 'Off'),
-        AnimMode.smooth => l.t('Плавная', 'Smooth'),
-        AnimMode.snappy => l.t('Быстрая', 'Snappy'),
+        AnimMode.normal => l.t('Обычные', 'Normal'),
+        AnimMode.slow => l.t('Плавные', 'Smooth'),
       };
 
   Future<void> _pickCustomAccent(BuildContext context, ThemeSettings s) async {
