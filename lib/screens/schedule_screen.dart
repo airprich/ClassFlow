@@ -1,0 +1,460 @@
+import 'package:flutter/material.dart';
+import '../data/default_data.dart';
+import '../models/classflow_models.dart';
+import '../utils/schedule_timer.dart';
+import '../utils/theme_helper.dart';
+
+class ScheduleScreen extends StatefulWidget {
+  final AppSettings settings;
+  final DateTime now;
+  final WeeklySchedule schedule;
+  final List<BellSlot> bells;
+  final ValueChanged<WeeklySchedule> onUpdateSchedule;
+  final ValueChanged<List<BellSlot>> onUpdateBells;
+
+  const ScheduleScreen({
+    super.key,
+    required this.settings,
+    required this.now,
+    required this.schedule,
+    required this.bells,
+    required this.onUpdateSchedule,
+    required this.onUpdateBells,
+  });
+
+  @override
+  State<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+class _ScheduleScreenState extends State<ScheduleScreen> {
+  late WeekdayKey _selectedDay;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDay = getTodayWeekdayKey(widget.now) ?? WeekdayKey.mon;
+  }
+
+  void _openLessonDialog({LessonItem? existing}) {
+    final dayLessons = widget.schedule[_selectedDay] ?? [];
+    final nextNum = existing?.number ??
+        (dayLessons.isEmpty
+            ? 1
+            : dayLessons.map((e) => e.number).reduce((a, b) => a > b ? a : b) + 1);
+    final bellMatch = widget.bells.where((b) => b.number == nextNum).firstOrNull;
+
+    final numCtrl = TextEditingController(text: '$nextNum');
+    final startCtrl = TextEditingController(
+        text: existing?.startTime ?? bellMatch?.startTime ?? '08:30');
+    final endCtrl = TextEditingController(
+        text: existing?.endTime ?? bellMatch?.endTime ?? '09:15');
+    final subjCtrl = TextEditingController(text: existing?.subject ?? '');
+    final roomCtrl = TextEditingController(text: existing?.room ?? '');
+    final hwCtrl = TextEditingController(text: existing?.homework ?? '');
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null ? 'Добавить урок' : 'Редактировать урок'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 72,
+                    child: TextField(
+                      controller: numCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: '№'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: startCtrl,
+                      decoration: const InputDecoration(labelText: 'Начало'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: endCtrl,
+                      decoration: const InputDecoration(labelText: 'Конец'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: subjCtrl,
+                decoration: const InputDecoration(labelText: 'Предмет'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: roomCtrl,
+                decoration: const InputDecoration(labelText: 'Кабинет'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: hwCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Домашнее задание'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final subj = subjCtrl.text.trim();
+              if (subj.isEmpty) return;
+              final item = LessonItem(
+                id: existing?.id ??
+                    '${_selectedDay.name}-${DateTime.now().millisecondsSinceEpoch}',
+                number: int.tryParse(numCtrl.text.trim()) ?? nextNum,
+                startTime: startCtrl.text.trim(),
+                endTime: endCtrl.text.trim(),
+                subject: subj,
+                room: roomCtrl.text.trim(),
+                homework: hwCtrl.text.trim(),
+                done: existing?.done ?? false,
+              );
+              final nextSchedule =
+                  Map<WeekdayKey, List<LessonItem>>.from(widget.schedule);
+              final list = List<LessonItem>.from(nextSchedule[_selectedDay] ?? []);
+              if (existing == null) {
+                list.add(item);
+              } else {
+                final idx = list.indexWhere((e) => e.id == existing.id);
+                if (idx >= 0) list[idx] = item;
+              }
+              list.sort((a, b) => a.number.compareTo(b.number));
+              nextSchedule[_selectedDay] = list;
+              widget.onUpdateSchedule(nextSchedule);
+              Navigator.pop(ctx);
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openBellsDialog() {
+    final draft = widget.bells.map((b) => b.copyWith()).toList();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Расписание звонков'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < draft.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 28,
+                            child: Text('${draft[i].number}.',
+                                style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ),
+                          Expanded(
+                            child: TextFormField(
+                              initialValue: draft[i].startTime,
+                              decoration: const InputDecoration(
+                                  isDense: true, labelText: 'Начало'),
+                              onChanged: (v) =>
+                                  draft[i] = draft[i].copyWith(startTime: v),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              initialValue: draft[i].endTime,
+                              decoration: const InputDecoration(
+                                  isDense: true, labelText: 'Конец'),
+                              onChanged: (v) =>
+                                  draft[i] = draft[i].copyWith(endTime: v),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                widget.onUpdateBells(
+                    generateBellsFromSettings(widget.settings));
+                Navigator.pop(ctx);
+              },
+              child: const Text('Сгенерировать'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () {
+                widget.onUpdateBells(draft);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _deleteLesson(String id) {
+    final nextSchedule =
+        Map<WeekdayKey, List<LessonItem>>.from(widget.schedule);
+    final list = List<LessonItem>.from(nextSchedule[_selectedDay] ?? [])
+      ..removeWhere((e) => e.id == id);
+    nextSchedule[_selectedDay] = list;
+    widget.onUpdateSchedule(nextSchedule);
+  }
+
+  void _toggleDone(String id) {
+    final nextSchedule =
+        Map<WeekdayKey, List<LessonItem>>.from(widget.schedule);
+    final list = (nextSchedule[_selectedDay] ?? []).map((e) {
+      return e.id == id ? e.copyWith(done: !e.done) : e;
+    }).toList();
+    nextSchedule[_selectedDay] = list;
+    widget.onUpdateSchedule(nextSchedule);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ClassFlowPalette.fromSettings(widget.settings);
+    final pad = cardPaddingFromSettings(widget.settings);
+    final live =
+        computeLiveScheduleStatus(widget.now, widget.schedule, widget.bells);
+    final dayLessons = List<LessonItem>.from(widget.schedule[_selectedDay] ?? [])
+      ..sort((a, b) => a.number.compareTo(b.number));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Card(
+          child: Padding(
+            padding: EdgeInsets.all(pad),
+            child: Row(
+              children: [
+                Icon(Icons.schedule, color: p.accent, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        live.statusLine,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: p.textPrimary),
+                      ),
+                      Text(
+                        live.detailLine,
+                        style: TextStyle(fontSize: 12, color: p.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: _openBellsDialog,
+                  child: const Text('Звонки'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: kWeekdays.map((wd) {
+            final selected = _selectedDay == wd.key;
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _selectedDay = wd.key),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected ? p.accent : p.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: selected ? p.accent : p.border),
+                    ),
+                    child: Text(
+                      wd.short,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? p.accentFg : p.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              kWeekdays.firstWhere((w) => w.key == _selectedDay).full,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: p.textPrimary,
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _openLessonDialog(),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Урок'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (dayLessons.isEmpty)
+          Card(
+            child: Padding(
+              padding: EdgeInsets.all(pad),
+              child: Text(
+                'На этот день уроков нет. Нажмите «+ Урок», чтобы добавить.',
+                style: TextStyle(color: p.textSecondary),
+              ),
+            ),
+          )
+        else
+          ...dayLessons.map((lesson) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.all(pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 28,
+                            height: 28,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: p.accent.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${lesson.number}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: p.accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  lesson.subject,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  '${formatHHMMDisplay(lesson.startTime, widget.settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, widget.settings.clockFormat)}${lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
+                                  style: TextStyle(
+                                      fontSize: 12, color: p.textSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => _openLessonDialog(existing: lesson),
+                            icon: Icon(Icons.edit_outlined,
+                                size: 19, color: p.textSecondary),
+                          ),
+                          IconButton(
+                            onPressed: () => _deleteLesson(lesson.id),
+                            icon: Icon(Icons.delete_outline,
+                                size: 19, color: p.textSecondary),
+                          ),
+                        ],
+                      ),
+                      if (lesson.homework.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () => _toggleDone(lesson.id),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: p.surfaceElevated,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  lesson.done
+                                      ? Icons.check_circle
+                                      : Icons.radio_button_unchecked,
+                                  size: 18,
+                                  color:
+                                      lesson.done ? p.accent : p.textSecondary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    lesson.homework,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: p.textPrimary,
+                                      decoration: lesson.done
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+}
