@@ -12,24 +12,23 @@ class ThemesScreen extends StatelessWidget {
     super.key,
     required this.settings,
     required this.onUpdateTheme,
+    required this.onUpdateSettings,
   });
 
   final AppSettings settings;
   final ValueChanged<ThemeSettings> onUpdateTheme;
+  final ValueChanged<AppSettings> onUpdateSettings;
 
   static const List<int> _accentSwatches = [
+    0, // Как в теме
     0xFF7C5CFF,
     0xFF2E7BFF,
     0xFF06B6D4,
-    0xFF14B8A6,
-    0xFF22C55E,
-    0xFFA3E635,
+    0xFF10B981,
     0xFFF59E0B,
-    0xFFF97316,
     0xFFEF4444,
     0xFFEC4899,
-    0xFFA855F7,
-    0xFFF472B6,
+    0xFFDA6EFF,
   ];
 
   static const List<int> _bgSwatches = [
@@ -58,7 +57,7 @@ class ThemesScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('Темы и стиль'),
+          title: const Text('Темы и оформление'),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -86,14 +85,15 @@ class ThemesScreen extends StatelessWidget {
               itemCount: themeList.length,
               itemBuilder: (context, i) {
                 final info = themeList[i];
-                final p = paletteFor(info.id, s);
+                final p = paletteFor(info.id, s, applyOverride: false);
                 final selected = s.themeId == info.id;
                 return InkWell(
                   borderRadius: BorderRadius.circular(s.radiusValue(16)),
                   onTap: () => onUpdateTheme(applyThemePreset(s, info.id)),
                   child: AnimatedContainer(
                     duration: s.animDuration(200),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
                       color: p.bg,
                       borderRadius: BorderRadius.circular(s.radiusValue(16)),
@@ -114,7 +114,7 @@ class ThemesScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 14.5,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                   color: p.onBg,
                                 ),
@@ -143,6 +143,43 @@ class ThemesScreen extends StatelessWidget {
                 );
               },
             ),
+            if (s.themeId == 'newyear') ...[
+              const SizedBox(height: 16),
+              GlassCard(
+                settings: s,
+                palette: pal,
+                padding: const EdgeInsets.all(kCardPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Новогодний декор',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: pal.onBg,
+                      ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Падающий снег',
+                          style: TextStyle(color: pal.onBg)),
+                      value: s.newYearSnow,
+                      onChanged: (v) =>
+                          onUpdateTheme(s.copyWith(newYearSnow: v)),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Новогодняя гирлянда',
+                          style: TextStyle(color: pal.onBg)),
+                      value: s.newYearGarland,
+                      onChanged: (v) =>
+                          onUpdateTheme(s.copyWith(newYearGarland: v)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (s.themeId == 'custom') ...[
               const SizedBox(height: 16),
               GlassCard(
@@ -171,18 +208,20 @@ class ThemesScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     _SwatchRow(
                       label: 'Акцент 1',
-                      colors: _accentSwatches,
+                      colors: _accentSwatches.where((c) => c != 0).toList(),
                       selected: s.customAccent,
                       palette: pal,
-                      onSelect: (c) => onUpdateTheme(s.copyWith(customAccent: c)),
+                      onSelect: (c) =>
+                          onUpdateTheme(s.copyWith(customAccent: c)),
                     ),
                     const SizedBox(height: 10),
                     _SwatchRow(
                       label: 'Акцент 2',
-                      colors: _accentSwatches,
+                      colors: _accentSwatches.where((c) => c != 0).toList(),
                       selected: s.customAccent2,
                       palette: pal,
-                      onSelect: (c) => onUpdateTheme(s.copyWith(customAccent2: c)),
+                      onSelect: (c) =>
+                          onUpdateTheme(s.copyWith(customAccent2: c)),
                     ),
                   ],
                 ),
@@ -196,6 +235,53 @@ class ThemesScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (s.themeId != 'custom') ...[
+                    _label(pal, 'Акцентный цвет'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _accentSwatches.map((c) {
+                        final sel = s.accentOverride == c;
+                        return GestureDetector(
+                          onTap: () =>
+                              onUpdateTheme(s.copyWith(accentOverride: c)),
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: c == 0 ? pal.inset : Color(c),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: sel ? pal.accent : pal.borderSubtle,
+                                width: sel ? 2.5 : 1,
+                              ),
+                            ),
+                            child: c == 0
+                                ? Icon(Icons.auto_awesome_rounded,
+                                    size: 15, color: pal.muted)
+                                : null,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  _label(pal, 'Размер текста'),
+                  const SizedBox(height: 8),
+                  PillSelector<TextSizeOption>(
+                    items: const [
+                      (TextSizeOption.small, 'Мелкий'),
+                      (TextSizeOption.normal, 'Обычный'),
+                      (TextSizeOption.large, 'Крупный'),
+                    ],
+                    selected: settings.textSize,
+                    settings: s,
+                    palette: pal,
+                    onSelect: (v) =>
+                        onUpdateSettings(settings.copyWith(textSize: v)),
+                  ),
+                  const SizedBox(height: 16),
                   _label(pal, 'Форма карточек'),
                   const SizedBox(height: 8),
                   PillSelector<CardShape>(
@@ -206,14 +292,19 @@ class ThemesScreen extends StatelessWidget {
                     onSelect: (v) => onUpdateTheme(s.copyWith(cardShape: v)),
                   ),
                   const SizedBox(height: 16),
-                  _label(pal, 'Шрифт'),
+                  _label(pal, 'Шрифт (встроен в приложение)'),
                   const SizedBox(height: 8),
-                  PillSelector<ThemeFontChoice>(
-                    items: ThemeFontChoice.values.map((e) => (e, e.label)).toList(),
-                    selected: s.font,
-                    settings: s,
-                    palette: pal,
-                    onSelect: (v) => onUpdateTheme(s.copyWith(font: v)),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ThemeFontChoice.values.map((f) {
+                      final sel = s.font == f;
+                      return ChoiceChip(
+                        label: Text(f.label),
+                        selected: sel,
+                        onSelected: (_) => onUpdateTheme(s.copyWith(font: f)),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 16),
                   _label(pal, 'Фон приложения'),
@@ -226,7 +317,7 @@ class ThemesScreen extends StatelessWidget {
                     onSelect: (v) => onUpdateTheme(s.copyWith(bgStyle: v)),
                   ),
                   const SizedBox(height: 16),
-                  _label(pal, 'Анимации'),
+                  _label(pal, 'Скорость анимаций'),
                   const SizedBox(height: 8),
                   PillSelector<AnimMode>(
                     items: AnimMode.values.map((e) => (e, e.label)).toList(),
@@ -300,7 +391,8 @@ class _LiveThemePreview extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: palette.accent,
                   borderRadius: BorderRadius.circular(20),

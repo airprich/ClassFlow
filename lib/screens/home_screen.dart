@@ -54,7 +54,6 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = activePalette(settings);
-    final ts = settings.themeSettings;
     final live = computeLiveScheduleStatus(now, schedule, bells);
     final todayKey = getTodayWeekdayKey(now);
     final hwTargetDay = todayKey ?? WeekdayKey.mon;
@@ -67,18 +66,18 @@ class HomeScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        _buildClockCard(p, ts),
+        _buildClockCard(p),
         const SizedBox(height: 12),
-        _buildCountdownHero(p, ts, live),
+        _buildCountdownHero(p, live),
         const SizedBox(height: 12),
-        _buildLessonsCard(p, ts, live),
+        _buildLessonsCard(p, live),
         const SizedBox(height: 12),
-        _buildHomeworkCard(p, ts, hwLessons, hwDoneCount, hwTargetDay),
+        _buildHomeworkCard(p, hwLessons, hwDoneCount, hwTargetDay),
       ],
     );
   }
 
-  Widget _buildClockCard(ThemePalette p, dynamic ts) {
+  Widget _buildClockCard(ThemePalette p) {
     final is12h = settings.clockFormat == ClockFormat.h12;
     final h = is12h ? (now.hour % 12 == 0 ? 12 : now.hour % 12) : now.hour;
     final timeStr =
@@ -161,7 +160,8 @@ class HomeScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: p.inset,
-                    borderRadius: BorderRadius.circular(settings.themeSettings.radiusValue(10)),
+                    borderRadius: BorderRadius.circular(
+                        settings.themeSettings.radiusValue(10)),
                     border: Border.all(color: p.borderSubtle),
                   ),
                   child: Text(
@@ -183,11 +183,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildCountdownHero(
-    ThemePalette p,
-    dynamic ts,
-    LiveScheduleStatus live,
-  ) {
+  Widget _buildCountdownHero(ThemePalette p, LiveScheduleStatus live) {
     final List<Color> gradColors = switch (live.kind) {
       ScheduleKind.lesson => [p.lessonA, p.lessonB],
       ScheduleKind.breakTime => [p.breakA, p.breakB],
@@ -196,6 +192,11 @@ class HomeScreen extends StatelessWidget {
     };
 
     final radius = BorderRadius.circular(settings.themeSettings.radiusValue(20));
+    final isBar = settings.timerStyle == TimerStyle.bar;
+
+    final kickerText = settings.showRoom
+        ? live.kicker
+        : live.kicker.split(' · ').first;
 
     return AnimatedContainer(
       duration: settings.themeSettings.animDuration(260),
@@ -218,97 +219,174 @@ class HomeScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      live.kicker.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
+          if (isBar) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    kickerText.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: Colors.white.withValues(alpha: 0.85),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      live.headline,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      live.detailLine,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white.withValues(alpha: 0.90),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 104,
-                height: 104,
-                child: CustomPaint(
-                  painter: _RingPainter(
-                    progress: live.progress / 100.0,
-                    trackColor: Colors.white.withValues(alpha: 0.24),
-                    progressColor: Colors.white,
                   ),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              live.remainingSeconds > 0
-                                  ? formatMMSS(live.remainingSeconds)
-                                  : '${live.progress}%',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                ),
+                Text(
+                  live.ringLabel,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    live.headline,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  live.remainingSeconds > 0
+                      ? formatMMSS(live.remainingSeconds)
+                      : '${live.progress}%',
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              live.detailLine,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.white.withValues(alpha: 0.90),
+              ),
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(50),
+              child: LinearProgressIndicator(
+                value: (live.progress / 100.0).clamp(0.0, 1.0),
+                minHeight: 8,
+                backgroundColor: Colors.white.withValues(alpha: 0.24),
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+            ),
+          ] else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        kickerText.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        live.headline,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        live.detailLine,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.white.withValues(alpha: 0.90),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 104,
+                  height: 104,
+                  child: CustomPaint(
+                    painter: _RingPainter(
+                      progress: live.progress / 100.0,
+                      trackColor: Colors.white.withValues(alpha: 0.24),
+                      progressColor: Colors.white,
+                    ),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                live.remainingSeconds > 0
+                                    ? formatMMSS(live.remainingSeconds)
+                                    : '${live.progress}%',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
                               ),
                             ),
-                          ),
-                          Text(
-                            live.ringLabel,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              height: 1.1,
-                              color: Colors.white.withValues(alpha: 0.86),
+                            Text(
+                              live.ringLabel,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                height: 1.1,
+                                color: Colors.white.withValues(alpha: 0.86),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -332,7 +410,8 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        formatHHMMDisplay(live.leftStatValue, settings.clockFormat),
+                        formatHHMMDisplay(
+                            live.leftStatValue, settings.clockFormat),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -359,7 +438,8 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        formatHHMMDisplay(live.rightStatValue, settings.clockFormat),
+                        formatHHMMDisplay(
+                            live.rightStatValue, settings.clockFormat),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -379,8 +459,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildLessonsCard(
-      ThemePalette p, dynamic ts, LiveScheduleStatus live) {
+  Widget _buildLessonsCard(ThemePalette p, LiveScheduleStatus live) {
     final nowSec = now.hour * 3600 + now.minute * 60 + now.second;
     return GlassCard(
       settings: settings.themeSettings,
@@ -427,14 +506,19 @@ class HomeScreen extends StatelessWidget {
               final endSec = parseTimeToSeconds(lesson.endTime);
               final isCurrent = nowSec >= startSec && nowSec < endSec;
               final isDone = nowSec >= endSec;
+              final roomText = settings.showRoom && lesson.room.isNotEmpty
+                  ? ' · ${lesson.room}'
+                  : '';
               return Container(
                 margin: const EdgeInsets.only(top: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
                   color: isCurrent
                       ? p.accent.withValues(alpha: p.dark ? 0.18 : 0.12)
                       : p.inset,
-                  borderRadius: BorderRadius.circular(settings.themeSettings.radiusValue(12)),
+                  borderRadius: BorderRadius.circular(
+                      settings.themeSettings.radiusValue(12)),
                   border: Border.all(
                     color: isCurrent ? p.accent : p.borderSubtle,
                   ),
@@ -474,7 +558,7 @@ class HomeScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${formatHHMMDisplay(lesson.startTime, settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, settings.clockFormat)}${lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
+                            '${formatHHMMDisplay(lesson.startTime, settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, settings.clockFormat)}$roomText',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 12, color: p.muted),
@@ -512,7 +596,6 @@ class HomeScreen extends StatelessWidget {
 
   Widget _buildHomeworkCard(
     ThemePalette p,
-    dynamic ts,
     List<LessonItem> hwLessons,
     int hwDoneCount,
     WeekdayKey hwTargetDay,

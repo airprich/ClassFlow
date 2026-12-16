@@ -46,16 +46,36 @@ class ThemePalette {
   Color get inset =>
       dark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04);
 
-  /// Contrast foreground for filled accent buttons/chips.
   Color get accentFg =>
       accent.computeLuminance() > 0.42 ? const Color(0xFF09090D) : Colors.white;
 
-  /// Readable accent color for text/icons on surface backgrounds (darkens bright accents in light themes).
   Color get readableAccent {
     if (dark) return accent;
     if (accent.computeLuminance() <= 0.35) return accent;
     final hsl = HSLColor.fromColor(accent);
     return hsl.withLightness((hsl.lightness * 0.58).clamp(0.18, 0.42)).toColor();
+  }
+
+  ThemePalette withAccent(Color custom) {
+    return ThemePalette(
+      dark: dark,
+      bg: bg,
+      bgEnd: bgEnd,
+      surface: surface,
+      surfaceSolid: surfaceSolid,
+      surfaceHi: surfaceHi,
+      onBg: onBg,
+      muted: muted,
+      accent: custom,
+      lessonA: custom,
+      lessonB: lessonB,
+      breakA: breakA,
+      breakB: breakB,
+      beforeA: beforeA,
+      beforeB: beforeB,
+      idleA: idleA,
+      idleB: idleB,
+    );
   }
 }
 
@@ -74,6 +94,7 @@ const List<ThemeInfo> themeList = [
   ThemeInfo('minimal', 'Minimal', 'Чистый светлый'),
   ThemeInfo('liquid', 'Liquid', 'Северное сияние'),
   ThemeInfo('nature', 'Nature', 'Лесной изумруд'),
+  ThemeInfo('newyear', 'Новогодняя', 'Ёлка, снег и огни'),
   ThemeInfo('custom', 'Custom', 'Своя палитра'),
 ];
 
@@ -82,7 +103,7 @@ class _BuiltinTheme {
     required this.id,
     required this.palette,
     required this.shape,
-    required this.font,
+    required this.defaultFont,
     required this.alpha,
     required this.bgStyle,
   });
@@ -90,7 +111,7 @@ class _BuiltinTheme {
   final String id;
   final ThemePalette palette;
   final CardShape shape;
-  final ThemeFontChoice font;
+  final ThemeFontChoice defaultFont;
   final double alpha;
   final BgStyle bgStyle;
 }
@@ -118,7 +139,7 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF1E293B),
     ),
     shape: CardShape.round,
-    font: ThemeFontChoice.sans,
+    defaultFont: ThemeFontChoice.sans,
     alpha: 0.94,
     bgStyle: BgStyle.gradient,
   ),
@@ -144,7 +165,7 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF334155),
     ),
     shape: CardShape.round,
-    font: ThemeFontChoice.sans,
+    defaultFont: ThemeFontChoice.light,
     alpha: 0.14,
     bgStyle: BgStyle.aurora,
   ),
@@ -170,7 +191,7 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF1A1033),
     ),
     shape: CardShape.soft,
-    font: ThemeFontChoice.sans,
+    defaultFont: ThemeFontChoice.condensed,
     alpha: 0.90,
     bgStyle: BgStyle.gradient,
   ),
@@ -196,7 +217,7 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF0B1F1D),
     ),
     shape: CardShape.square,
-    font: ThemeFontChoice.mono,
+    defaultFont: ThemeFontChoice.mono,
     alpha: 0.95,
     bgStyle: BgStyle.solid,
   ),
@@ -222,7 +243,7 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF94A3B8),
     ),
     shape: CardShape.soft,
-    font: ThemeFontChoice.sans,
+    defaultFont: ThemeFontChoice.sans,
     alpha: 1.0,
     bgStyle: BgStyle.solid,
   ),
@@ -248,7 +269,7 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF1B2547),
     ),
     shape: CardShape.pill,
-    font: ThemeFontChoice.sans,
+    defaultFont: ThemeFontChoice.light,
     alpha: 0.72,
     bgStyle: BgStyle.aurora,
   ),
@@ -274,9 +295,35 @@ const List<_BuiltinTheme> _builtins = [
       idleB: Color(0xFF1F3A2A),
     ),
     shape: CardShape.round,
-    font: ThemeFontChoice.serif,
+    defaultFont: ThemeFontChoice.serif,
     alpha: 0.95,
     bgStyle: BgStyle.gradient,
+  ),
+  _BuiltinTheme(
+    id: 'newyear',
+    palette: ThemePalette(
+      dark: true,
+      bg: Color(0xFF061310),
+      bgEnd: Color(0xFF10241E),
+      surface: Color(0xFF0E201B),
+      surfaceSolid: Color(0xFF0E201B),
+      surfaceHi: Color(0xFF18332B),
+      onBg: Color(0xFFF8FAFC),
+      muted: Color(0xFF9EC2B5),
+      accent: Color(0xFF10B981),
+      lessonA: Color(0xFF10B981),
+      lessonB: Color(0xFF047857),
+      breakA: Color(0xFFEF4444),
+      breakB: Color(0xFFF59E0B),
+      beforeA: Color(0xFFFBBF24),
+      beforeB: Color(0xFFEA580C),
+      idleA: Color(0xFF26473D),
+      idleB: Color(0xFF11241E),
+    ),
+    shape: CardShape.round,
+    defaultFont: ThemeFontChoice.serif,
+    alpha: 0.92,
+    bgStyle: BgStyle.aurora,
   ),
 ];
 
@@ -305,18 +352,27 @@ ThemePalette customPalette(Color bg, Color accent, Color accent2) {
   );
 }
 
-ThemePalette paletteFor(String id, ThemeSettings s) {
+ThemePalette paletteFor(String id, ThemeSettings s, {bool applyOverride = true}) {
+  late ThemePalette pal;
   if (id == 'custom') {
-    return customPalette(
+    pal = customPalette(
       Color(s.customBg),
       Color(s.customAccent),
       Color(s.customAccent2),
     );
+  } else {
+    pal = _builtins.first.palette;
+    for (final b in _builtins) {
+      if (b.id == id) {
+        pal = b.palette;
+        break;
+      }
+    }
   }
-  for (final b in _builtins) {
-    if (b.id == id) return b.palette;
+  if (applyOverride && s.accentOverride != 0 && id != 'custom') {
+    pal = pal.withAccent(Color(s.accentOverride));
   }
-  return _builtins.first.palette;
+  return pal;
 }
 
 ThemeSettings applyThemePreset(ThemeSettings s, String id) {
@@ -325,21 +381,33 @@ ThemeSettings applyThemePreset(ThemeSettings s, String id) {
       return s.copyWith(
         themeId: id,
         cardShape: b.shape,
-        font: b.font,
         cardAlpha: b.alpha,
         bgStyle: b.bgStyle,
+        accentOverride: 0,
       );
     }
   }
-  return s.copyWith(themeId: 'custom');
+  return s.copyWith(themeId: 'custom', accentOverride: 0);
 }
 
-String? fontFamilyFor(ThemeFontChoice choice) => switch (choice) {
-      ThemeFontChoice.sans => null,
-      ThemeFontChoice.serif => 'serif',
-      ThemeFontChoice.mono => 'monospace',
-      ThemeFontChoice.cursive => 'cursive',
-    };
+ThemeFontChoice effectiveFontChoice(ThemeSettings s) {
+  if (s.font != ThemeFontChoice.asTheme) return s.font;
+  for (final b in _builtins) {
+    if (b.id == s.themeId) return b.defaultFont;
+  }
+  return ThemeFontChoice.sans;
+}
+
+String? fontFamilyFor(ThemeSettings s) {
+  final choice = effectiveFontChoice(s);
+  return switch (choice) {
+    ThemeFontChoice.asTheme || ThemeFontChoice.sans => 'ClassFlowSans',
+    ThemeFontChoice.condensed => 'ClassFlowCondensed',
+    ThemeFontChoice.mono => 'ClassFlowMono',
+    ThemeFontChoice.light => 'ClassFlowLight',
+    ThemeFontChoice.serif => 'serif',
+  };
+}
 
 class WidgetVisualSpec {
   const WidgetVisualSpec({
@@ -483,6 +551,16 @@ WidgetVisualSpec specForWidget(ThemeSettings s, ThemePalette appPalette) {
         textColor: Color(0xFFF8FAFC),
         mutedColor: Color(0xFF94A3B8),
         borderColor: Color(0x66818CF8),
+        glow: true,
+      );
+    case WidgetStyle.newYear:
+      spec = const WidgetVisualSpec(
+        bgA: Color(0xFF061511),
+        bgB: Color(0xFF102A21),
+        accent: Color(0xFFFBBF24),
+        textColor: Color(0xFFF8FAFC),
+        mutedColor: Color(0xFFA7C7BA),
+        borderColor: Color(0x6610B981),
         glow: true,
       );
   }

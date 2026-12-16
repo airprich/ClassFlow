@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../data/default_data.dart';
 import '../models/classflow_models.dart';
 import '../models/theme_settings.dart';
 import '../services/gemini_service.dart';
@@ -11,7 +14,9 @@ import '../widgets/themed_background.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
+  final WeeklySchedule schedule;
   final ValueChanged<AppSettings> onUpdateSettings;
+  final ValueChanged<WeeklySchedule> onImportSchedule;
   final ValueChanged<List<BellSlot>> onApplyBells;
   final VoidCallback onOpenThemes;
   final VoidCallback onOpenWidgets;
@@ -20,7 +25,9 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
+    required this.schedule,
     required this.onUpdateSettings,
+    required this.onImportSchedule,
     required this.onApplyBells,
     required this.onOpenThemes,
     required this.onOpenWidgets,
@@ -60,6 +67,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _exportSchedule() {
+    final map = <String, dynamic>{};
+    for (final e in widget.schedule.entries) {
+      map[e.key.name] = e.value.map((l) => l.toJson()).toList();
+    }
+    final jsonStr = jsonEncode(map);
+    Clipboard.setData(ClipboardData(text: jsonStr));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Расписание (JSON) скопировано в буфер обмена')),
+    );
+  }
+
+  void _importScheduleDialog() {
+    final ctrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Импорт расписания'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            hintText: 'Вставьте JSON расписания...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              try {
+                final decoded = jsonDecode(ctrl.text.trim()) as Map<String, dynamic>;
+                final next = <WeekdayKey, List<LessonItem>>{};
+                for (final day in WeekdayKey.values) {
+                  final list = decoded[day.name];
+                  if (list is List) {
+                    next[day] = list
+                        .map((e) => LessonItem.fromJson(e as Map<String, dynamic>))
+                        .toList();
+                  } else {
+                    next[day] = [];
+                  }
+                }
+                widget.onImportSchedule(next);
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Расписание успешно импортировано')),
+                );
+              } catch (_) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Неверный формат JSON')),
+                );
+              }
+            },
+            child: const Text('Импортировать'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = activePalette(widget.settings);
@@ -77,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            // Быстрые переходы: Темы и Виджеты
+            // Быстрые переходы: Оформление (Темы) и Виджеты
             Row(
               children: [
                 Expanded(
@@ -96,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Темы',
+                                'Оформление',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -164,48 +235,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 12),
 
-            // 1. Текст и контраст
+            // 1. Главный экран
             _sectionCard(
               p,
               ts,
-              icon: Icons.text_fields,
-              title: 'Текст и читаемость',
-              children: [
-                _label(p, 'Размер текста'),
-                PillSelector<TextSizeOption>(
-                  items: const [
-                    (TextSizeOption.small, 'Мелкий'),
-                    (TextSizeOption.normal, 'Обычный'),
-                    (TextSizeOption.large, 'Крупный'),
-                  ],
-                  selected: s.textSize,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (v) =>
-                      widget.onUpdateSettings(s.copyWith(textSize: v)),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Повышенный контраст',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.highContrast,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(highContrast: v)),
-                ),
-              ],
-            ),
-
-            // 2. Часы
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.access_time,
-              title: 'Часы',
+              icon: Icons.home_outlined,
+              title: 'Главный экран',
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('Показывать секунды',
+                  title: Text('Секунды на часах',
                       style: TextStyle(color: p.onBg)),
                   value: s.showClockSeconds,
                   onChanged: (v) =>
@@ -223,10 +262,166 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onSelect: (v) =>
                       widget.onUpdateSettings(s.copyWith(clockFormat: v)),
                 ),
+                const SizedBox(height: 12),
+                _label(p, 'Вид таймера'),
+                PillSelector<TimerStyle>(
+                  items: const [
+                    (TimerStyle.circle, 'Круг'),
+                    (TimerStyle.bar, 'Полоса'),
+                  ],
+                  selected: s.timerStyle,
+                  settings: ts,
+                  palette: p,
+                  onSelect: (v) =>
+                      widget.onUpdateSettings(s.copyWith(timerStyle: v)),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Повышенный контраст',
+                      style: TextStyle(color: p.onBg)),
+                  value: s.highContrast,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(highContrast: v)),
+                ),
               ],
             ),
 
-            // 3. ИИ-ассистент
+            // 2. Расписание
+            _sectionCard(
+              p,
+              ts,
+              icon: Icons.calendar_today_outlined,
+              title: 'Расписание',
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: s.bellStartTime,
+                        decoration: const InputDecoration(
+                            labelText: '1 урок (ЧЧ:ММ)',
+                            border: OutlineInputBorder()),
+                        onChanged: (v) => widget
+                            .onUpdateSettings(s.copyWith(bellStartTime: v)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: '${s.lessonDurationMin}',
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Урок (мин)',
+                            border: OutlineInputBorder()),
+                        onChanged: (v) {
+                          final n = int.tryParse(v);
+                          if (n != null && n >= 15 && n <= 90) {
+                            widget.onUpdateSettings(
+                                s.copyWith(lessonDurationMin: n));
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: '${s.breakDurationMin}',
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Перемена',
+                            border: OutlineInputBorder()),
+                        onChanged: (v) {
+                          final n = int.tryParse(v);
+                          if (n != null && n >= 5 && n <= 60) {
+                            widget.onUpdateSettings(
+                                s.copyWith(breakDurationMin: n));
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _label(p, 'Учебные дни недели'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: kWeekdays.map((wd) {
+                    final active = s.studyDays.contains(wd.key);
+                    return FilterChip(
+                      label: Text(wd.short),
+                      selected: active,
+                      onSelected: (sel) {
+                        final next = List<WeekdayKey>.from(s.studyDays);
+                        if (sel && !next.contains(wd.key)) {
+                          next.add(wd.key);
+                        } else if (!sel && next.length > 1) {
+                          next.remove(wd.key);
+                        }
+                        widget.onUpdateSettings(s.copyWith(studyDays: next));
+                      },
+                    );
+                  }).toList(),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Показывать кабинет',
+                      style: TextStyle(color: p.onBg)),
+                  value: s.showRoom,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(showRoom: v)),
+                ),
+                FilledButton.tonal(
+                  onPressed: () {
+                    widget.onApplyBells(generateBellsFromSettings(s));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Звонки пересчитаны')),
+                    );
+                  },
+                  child: const Text('Применить звонки к расписанию'),
+                ),
+              ],
+            ),
+
+            // 3. Уведомления
+            _sectionCard(
+              p,
+              ts,
+              icon: Icons.notifications_active_outlined,
+              title: 'Уведомления о звонке',
+              children: [
+                _label(p, 'Предупреждать заранее'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [0, 1, 2, 3, 5, 10].map((min) {
+                    return ChoiceChip(
+                      label: Text(min == 0 ? 'Выкл' : '$min мин'),
+                      selected: s.notifyBeforeBellMin == min,
+                      onSelected: (_) => widget.onUpdateSettings(
+                          s.copyWith(notifyBeforeBellMin: min)),
+                    );
+                  }).toList(),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Звук', style: TextStyle(color: p.onBg)),
+                  value: s.notifySound,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(notifySound: v)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Вибрация', style: TextStyle(color: p.onBg)),
+                  value: s.notifyVibration,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(notifyVibration: v)),
+                ),
+              ],
+            ),
+
+            // 4. ИИ-ассистент
             _sectionCard(
               p,
               ts,
@@ -309,63 +504,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
 
-            // 4. Звонки
+            // 5. Данные и профиль
             _sectionCard(
               p,
               ts,
-              icon: Icons.notifications_active_outlined,
-              title: 'Звонки и тайминг',
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: s.bellStartTime,
-                        decoration: const InputDecoration(
-                            labelText: '1 урок (ЧЧ:ММ)',
-                            border: OutlineInputBorder()),
-                        onChanged: (v) => widget
-                            .onUpdateSettings(s.copyWith(bellStartTime: v)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: '${s.lessonDurationMin}',
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Урок (мин)',
-                            border: OutlineInputBorder()),
-                        onChanged: (v) {
-                          final n = int.tryParse(v);
-                          if (n != null) {
-                            widget.onUpdateSettings(
-                                s.copyWith(lessonDurationMin: n));
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                FilledButton.tonal(
-                  onPressed: () {
-                    widget.onApplyBells(generateBellsFromSettings(s));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Звонки пересчитаны')),
-                    );
-                  },
-                  child: const Text('Применить звонки к расписанию'),
-                ),
-              ],
-            ),
-
-            // 5. Профиль и сброс
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.person_outline,
-              title: 'Профиль и данные',
+              icon: Icons.storage_outlined,
+              title: 'Данные и профиль',
               children: [
                 TextFormField(
                   initialValue: s.appTitle,
@@ -384,35 +528,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (v) =>
                       widget.onUpdateSettings(s.copyWith(nickname: v)),
                 ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFEF4444),
-                  ),
-                  onPressed: () {
-                    showDialog<void>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Сбросить все данные?'),
-                        content: const Text(
-                            'Будут сброшены настройки, темы, расписание, рекорды и история чата.'),
-                        actions: [
-                          TextButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('Отмена')),
-                          FilledButton(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              widget.onResetAll();
-                            },
-                            child: const Text('Сбросить'),
-                          ),
-                        ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _exportSchedule,
+                        icon: const Icon(Icons.upload_outlined, size: 18),
+                        label: const Text('Экспорт'),
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.restore),
-                  label: const Text('Сбросить всё к заводским'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _importScheduleDialog,
+                        icon: const Icon(Icons.download_outlined, size: 18),
+                        label: const Text('Импорт'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFEF4444),
+                    ),
+                    onPressed: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Сбросить все настройки и данные?'),
+                          content: const Text(
+                              'Будут сброшены темы, расписание, рекорды и история чата.'),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('Отмена')),
+                            FilledButton(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                widget.onResetAll();
+                              },
+                              child: const Text('Сбросить'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.restore),
+                    label: const Text('Сбросить настройки'),
+                  ),
                 ),
               ],
             ),

@@ -33,7 +33,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
   int _previewSizeIndex = 1; // 0: 2x2, 1: 4x2, 2: 4x4, 3: 2x1 Лок
 
   static const _sizeTypes = ['2x2', '4x2', '4x4', 'lock'];
-  static const _sizeLabels = ['2×2', '4×2', '4×4', '2×1 Лок'];
+  static const _sizeLabels = ['2×2', '4×2', '4×4', '2×1'];
   static const List<int> _textSwatches = [
     0, // Авто
     0xFFFFFFFF,
@@ -105,7 +105,7 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
             const SizedBox(height: 12),
             _LiveWidgetPreview(
               sizeIndex: _previewSizeIndex,
-              settings: s,
+              appSettings: widget.settings,
               spec: spec,
               live: live,
             ),
@@ -115,7 +115,8 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
               child: FilledButton.icon(
                 onPressed: _pinWidget,
                 icon: const Icon(Icons.add_to_home_screen, size: 18),
-                label: Text('Добавить ${_sizeLabels[_previewSizeIndex]} на рабочий стол'),
+                label: Text(
+                    'Добавить ${_sizeLabels[_previewSizeIndex]} на рабочий стол'),
               ),
             ),
             const SizedBox(height: 16),
@@ -191,22 +192,36 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                     const SizedBox(height: 16),
                   ],
                   Text(
-                    'Скругление углов',
+                    'Что показывать на виджете',
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: pal.onBg),
                   ),
-                  const SizedBox(height: 8),
-                  PillSelector<CardShape>(
-                    items: CardShape.values.map((e) => (e, e.label)).toList(),
-                    selected: s.widgetCorner,
-                    settings: s,
-                    palette: pal,
-                    onSelect: (v) =>
-                        widget.onUpdateTheme(s.copyWith(widgetCorner: v)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Кабинет', style: TextStyle(color: pal.onBg)),
+                    value: s.widgetShowRoom,
+                    onChanged: (v) =>
+                        widget.onUpdateTheme(s.copyWith(widgetShowRoom: v)),
                   ),
-                  const SizedBox(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Следующий урок',
+                        style: TextStyle(color: pal.onBg)),
+                    value: s.widgetShowNext,
+                    onChanged: (v) =>
+                        widget.onUpdateTheme(s.copyWith(widgetShowNext: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Полоса прогресса',
+                        style: TextStyle(color: pal.onBg)),
+                    value: s.widgetShowProgress,
+                    onChanged: (v) =>
+                        widget.onUpdateTheme(s.copyWith(widgetShowProgress: v)),
+                  ),
+                  const Divider(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -308,28 +323,36 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
 class _LiveWidgetPreview extends StatelessWidget {
   const _LiveWidgetPreview({
     required this.sizeIndex,
-    required this.settings,
+    required this.appSettings,
     required this.spec,
     required this.live,
   });
 
   final int sizeIndex;
-  final ThemeSettings settings;
+  final AppSettings appSettings;
   final WidgetVisualSpec spec;
   final LiveScheduleStatus live;
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(settings.widgetCorner.widgetRadius);
-    final ts = settings.widgetTextScale;
+    final s = appSettings.themeSettings;
+    final radius = BorderRadius.circular(22);
+    final ts = s.widgetTextScale;
     final countdown =
         live.remainingSeconds > 0 ? formatMMSS(live.remainingSeconds) : '—';
+    final room = (s.widgetShowRoom &&
+            appSettings.showRoom &&
+            live.currentLesson != null &&
+            live.currentLesson!.room.isNotEmpty)
+        ? ' · ${live.currentLesson!.room}'
+        : '';
+    final subLabel = '${live.ringLabel}$room';
 
     return Center(
       child: AnimatedContainer(
-        duration: settings.animDuration(220),
-        width: sizeIndex == 0 ? 210 : double.infinity,
-        padding: const EdgeInsets.all(16),
+        duration: s.animDuration(220),
+        width: sizeIndex == 0 ? 220 : double.infinity,
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           borderRadius: radius,
           gradient: LinearGradient(
@@ -337,136 +360,153 @@ class _LiveWidgetPreview extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [spec.bgA, spec.bgB],
           ),
-          border: Border.all(color: spec.borderColor, width: 1.2),
-          boxShadow: spec.glow
-              ? [
-                  BoxShadow(
-                    color: spec.accent.withValues(alpha: 0.24),
-                    blurRadius: 20,
-                  )
-                ]
-              : null,
+          border: Border.all(color: spec.borderColor, width: 1.0),
         ),
         child: switch (sizeIndex) {
+          // 2x1
+          3 => Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        live.headline,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15 * ts,
+                          fontWeight: FontWeight.w700,
+                          color: spec.textColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5 * ts,
+                          color: spec.mutedColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  countdown,
+                  style: TextStyle(
+                    fontSize: 21 * ts,
+                    fontWeight: FontWeight.w800,
+                    color: spec.accent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          // 2x2
           0 => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'CLASSFLOW',
-                  style: TextStyle(
-                    fontSize: 10 * ts,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                    color: spec.accent,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  live.headline,
+                  '${live.headline}$room',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 16 * ts,
+                    fontSize: 14 * ts,
                     fontWeight: FontWeight.w700,
                     color: spec.textColor,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  countdown,
-                  style: TextStyle(
-                    fontSize: 24 * ts,
-                    fontWeight: FontWeight.w800,
-                    color: spec.textColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          3 => Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: spec.accent,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
+                const SizedBox(height: 10),
+                Center(
                   child: Text(
-                    live.headline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    countdown,
                     style: TextStyle(
-                      fontSize: 15 * ts,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 28 * ts,
+                      fontWeight: FontWeight.w800,
                       color: spec.textColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  countdown,
-                  style: TextStyle(
-                    fontSize: 18 * ts,
-                    fontWeight: FontWeight.w800,
-                    color: spec.accent,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Center(
+                  child: Text(
+                    live.ringLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11 * ts,
+                      color: spec.mutedColor,
+                    ),
                   ),
                 ),
+                const SizedBox(height: 10),
+                if (s.widgetShowProgress) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(50),
+                    child: LinearProgressIndicator(
+                      value: live.progress / 100.0,
+                      minHeight: 5,
+                      backgroundColor: spec.textColor.withValues(alpha: 0.16),
+                      valueColor: AlwaysStoppedAnimation<Color>(spec.accent),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                if (s.widgetShowNext)
+                  Text(
+                    live.nextLesson != null
+                        ? 'Далее: ${live.nextLesson!.subject}'
+                        : live.statusLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5 * ts,
+                      color: spec.mutedColor,
+                    ),
+                  ),
               ],
             ),
+          // 4x2 and 4x4
           _ => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Text(
-                      'CLASSFLOW',
-                      style: TextStyle(
-                        fontSize: 10 * ts,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                        color: spec.accent,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (live.nextLesson != null)
-                      Flexible(
-                        child: Text(
-                          'Далее: ${live.nextLesson!.subject}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11 * ts,
-                            color: spec.mutedColor,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
                     Expanded(
-                      child: Text(
-                        live.headline,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 18 * ts,
-                          fontWeight: FontWeight.w800,
-                          color: spec.textColor,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${live.headline}$room',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16 * ts,
+                              fontWeight: FontWeight.w800,
+                              color: spec.textColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            live.ringLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5 * ts,
+                              color: spec.mutedColor,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Text(
                       countdown,
                       style: TextStyle(
-                        fontSize: 22 * ts,
+                        fontSize: 24 * ts,
                         fontWeight: FontWeight.w800,
                         color: spec.textColor,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -474,18 +514,32 @@ class _LiveWidgetPreview extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(50),
-                  child: LinearProgressIndicator(
-                    value: live.progress / 100.0,
-                    minHeight: 5,
-                    backgroundColor: spec.textColor.withValues(alpha: 0.16),
-                    valueColor: AlwaysStoppedAnimation<Color>(spec.accent),
+                if (s.widgetShowProgress) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(50),
+                    child: LinearProgressIndicator(
+                      value: live.progress / 100.0,
+                      minHeight: 5,
+                      backgroundColor: spec.textColor.withValues(alpha: 0.16),
+                      valueColor: AlwaysStoppedAnimation<Color>(spec.accent),
+                    ),
                   ),
-                ),
+                ],
+                if (s.widgetShowNext && live.nextLesson != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Далее: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5 * ts,
+                      color: spec.mutedColor,
+                    ),
+                  ),
+                ],
                 if (sizeIndex == 2 && live.todayLessons.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   ...live.todayLessons.map(
                     (slot) => Padding(
                       padding: const EdgeInsets.only(bottom: 4),
@@ -493,7 +547,10 @@ class _LiveWidgetPreview extends StatelessWidget {
                         children: [
                           Text(
                             '${slot.number}. ',
-                            style: TextStyle(fontSize: 12 * ts, color: spec.accent),
+                            style: TextStyle(
+                                fontSize: 12 * ts,
+                                fontWeight: FontWeight.w700,
+                                color: spec.accent),
                           ),
                           Expanded(
                             child: Text(
@@ -508,7 +565,7 @@ class _LiveWidgetPreview extends StatelessWidget {
                           Text(
                             slot.startTime,
                             style: TextStyle(
-                              fontSize: 11 * ts,
+                              fontSize: 11.5 * ts,
                               color: spec.mutedColor,
                               fontFeatures: const [FontFeature.tabularFigures()],
                             ),

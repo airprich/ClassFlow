@@ -14,6 +14,7 @@ import 'screens/themes_screen.dart';
 import 'screens/tools_screen.dart';
 import 'screens/widgets_screen.dart';
 import 'services/storage_service.dart';
+import 'utils/schedule_timer.dart';
 import 'utils/theme_helper.dart';
 import 'widgets/themed_background.dart';
 
@@ -46,7 +47,10 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   String _chatInitialPrompt = '';
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
+  String _lastBellAlertKey = '';
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> _messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -58,7 +62,10 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
     _favFormulas = widget.storage.loadFavoriteFormulas();
 
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      if (!mounted) return;
+      final now = DateTime.now();
+      setState(() => _now = now);
+      _checkPreBellNotification(now);
     });
     _syncAndroidWidgets();
   }
@@ -69,19 +76,46 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
     super.dispose();
   }
 
+  void _checkPreBellNotification(DateTime now) {
+    final leadMin = _settings.notifyBeforeBellMin;
+    if (leadMin <= 0) return;
+    final live = computeLiveScheduleStatus(now, _schedule, _bells);
+    if (live.remainingSeconds <= 0) return;
+    if (live.remainingSeconds <= leadMin * 60 &&
+        live.remainingSeconds >= leadMin * 60 - 2) {
+      final key = '${now.year}-${now.month}-${now.day}-${live.headline}-${live.ringLabel}';
+      if (_lastBellAlertKey == key) return;
+      _lastBellAlertKey = key;
+      if (_settings.notifySound) {
+        SystemSound.play(SystemSoundType.alert);
+      }
+      if (_settings.notifyVibration) {
+        HapticFeedback.heavyImpact();
+      }
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: Text('Через $leadMin мин: ${live.ringLabel} (${live.headline})'),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
   Future<void> _syncAndroidWidgets() async {
     try {
       final schedMap = <String, dynamic>{};
       for (final entry in _schedule.entries) {
         schedMap[entry.key.name] = entry.value.map((e) => e.toJson()).toList();
       }
+      final themeMap = _settings.themeSettings.toJson()
+        ..['appShowRoom'] = _settings.showRoom;
       await _widgetChannel.invokeMethod<void>('syncData', {
         'scheduleJson': jsonEncode(schedMap),
         'bellsJson': jsonEncode(_bells.map((e) => e.toJson()).toList()),
-        'themeJson': jsonEncode(_settings.themeSettings.toJson()),
+        'themeJson': jsonEncode(themeMap),
       });
     } catch (_) {
-      // Non-fatal on platforms without widget host
+      // Non-fatal
     }
   }
 
@@ -151,6 +185,7 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
         builder: (_) => ThemesScreen(
           settings: _settings,
           onUpdateTheme: _updateThemeSettings,
+          onUpdateSettings: _updateSettings,
         ),
       ),
     );
@@ -174,7 +209,9 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
       MaterialPageRoute<void>(
         builder: (_) => SettingsScreen(
           settings: _settings,
+          schedule: _schedule,
           onUpdateSettings: _updateSettings,
+          onImportSchedule: _updateSchedule,
           onApplyBells: _updateBells,
           onOpenThemes: _openThemes,
           onOpenWidgets: _openWidgets,
@@ -192,6 +229,7 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
 
     return MaterialApp(
       navigatorKey: _navKey,
+      scaffoldMessengerKey: _messengerKey,
       title: _settings.appTitle.isEmpty ? 'ClassFlow' : _settings.appTitle,
       debugShowCheckedModeBanner: false,
       theme: theme,

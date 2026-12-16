@@ -23,10 +23,12 @@ ThemeData buildAppTheme(AppSettings s) {
   final ts = s.themeSettings;
   final p = activePalette(s);
   final radius = ts.radiusValue(18);
-  final fontFamily = fontFamilyFor(ts.font);
+  final fontFamily = fontFamilyFor(ts);
   final brightness = p.dark ? Brightness.dark : Brightness.light;
   final border = s.highContrast
-      ? (p.dark ? Colors.white.withValues(alpha: 0.28) : Colors.black.withValues(alpha: 0.28))
+      ? (p.dark
+          ? Colors.white.withValues(alpha: 0.28)
+          : Colors.black.withValues(alpha: 0.28))
       : p.borderSubtle;
 
   return ThemeData(

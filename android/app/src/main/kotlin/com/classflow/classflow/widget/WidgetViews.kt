@@ -43,19 +43,7 @@ object WidgetUpdater {
         if (ids.isEmpty()) return
 
         val density = context.resources.displayMetrics.density
-        val (bw, bh) = when (kind) {
-            "2x2" -> (180 * density).toInt() to (180 * density).toInt()
-            "4x4" -> (360 * density).toInt() to (360 * density).toInt()
-            "lock" -> (220 * density).toInt() to (70 * density).toInt()
-            else -> (360 * density).toInt() to (150 * density).toInt()
-        }
-        val bgBitmap = StyleArt.renderBackground(
-            style = theme.style,
-            spec = spec,
-            widthPx = bw,
-            heightPx = bh,
-            cornerRadiusPx = theme.cornerRadiusDp * density
-        )
+        val cornerRadiusPx = context.resources.getDimension(R.dimen.widget_radius)
 
         val launchIntent = Intent(context, MainActivity::class.java)
         val pendingLaunch = PendingIntent.getActivity(
@@ -63,36 +51,98 @@ object WidgetUpdater {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val roomSuffix = if (theme.showRoom && status.room.isNotEmpty()) " · ${status.room}" else ""
+        val isIdle = status.kind == "after" || status.kind == "weekend"
+        val isBreak = status.kind == "break"
+
+        val accentOrBreak = if (isBreak) 0xFF10B981.toInt() else spec.accent
+
         for (id in ids) {
+            val opts = mgr.getAppWidgetOptions(id)
+            val defaultW = when (kind) {
+                "2x2" -> 160
+                "lock" -> 180
+                else -> 320
+            }
+            val defaultH = when (kind) {
+                "2x2" -> 160
+                "4x4" -> 320
+                "lock" -> 64
+                else -> 130
+            }
+            val widthDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(80)
+            val heightDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(48)
+
+            val bgBitmap = StyleArt.renderBackground(
+                style = theme.style,
+                spec = spec,
+                widthPx = (widthDp * density).toInt(),
+                heightPx = (heightDp * density).toInt(),
+                cornerRadiusPx = cornerRadiusPx,
+                density = density
+            )
+
             val rv = RemoteViews(context.packageName, layoutId)
             rv.setOnClickPendingIntent(R.id.widget_root, pendingLaunch)
             rv.setImageViewBitmap(R.id.widget_bg, bgBitmap)
 
             val ts = theme.textScale
-            rv.setTextViewText(R.id.widget_title, status.title)
+
+            // Title & Subtitle
+            val titleText = if (kind == "2x2" || kind == "4x2" || kind == "4x4") {
+                "${status.title}$roomSuffix"
+            } else {
+                status.title
+            }
+            val subText = if (kind == "lock") {
+                "${status.subtitle}$roomSuffix"
+            } else {
+                status.subtitle
+            }
+
+            rv.setTextViewText(R.id.widget_title, titleText)
             rv.setTextColor(R.id.widget_title, spec.textColor)
+            rv.setTextViewTextSize(
+                R.id.widget_title,
+                TypedValue.COMPLEX_UNIT_SP,
+                (if (kind == "2x2") 14.5f else if (kind == "lock") 15f else 16.5f) * ts
+            )
 
+            rv.setTextViewText(R.id.widget_sub, subText)
+            rv.setTextColor(R.id.widget_sub, spec.mutedColor)
+            rv.setTextViewTextSize(
+                R.id.widget_sub,
+                TypedValue.COMPLEX_UNIT_SP,
+                (if (kind == "2x2" || kind == "lock") 11.5f else 12f) * ts
+            )
+
+            // Progress & Next lesson (for 2x2, 4x2, 4x4)
             if (kind != "lock") {
-                rv.setTextColor(R.id.widget_badge, spec.accent)
-                rv.setTextViewTextSize(R.id.widget_badge, TypedValue.COMPLEX_UNIT_SP, 10f * ts)
-            }
+                if (theme.showProgress && !isIdle) {
+                    rv.setViewVisibility(R.id.widget_progress, View.VISIBLE)
+                    rv.setProgressBar(R.id.widget_progress, 100, status.progress, false)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        rv.setColorStateList(
+                            R.id.widget_progress,
+                            "setProgressTintList",
+                            ColorStateList.valueOf(accentOrBreak)
+                        )
+                    }
+                } else {
+                    rv.setViewVisibility(R.id.widget_progress, View.GONE)
+                }
 
-            if (kind == "2x2" || kind == "4x2") {
-                rv.setTextViewText(R.id.widget_sub, status.subtitle)
-                rv.setTextColor(R.id.widget_sub, spec.mutedColor)
-                rv.setTextViewTextSize(R.id.widget_sub, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
-            }
-
-            if (kind == "4x2" || kind == "4x4") {
-                rv.setTextViewText(R.id.widget_next, status.nextLabel)
-                rv.setTextColor(R.id.widget_next, spec.mutedColor)
-                rv.setTextViewTextSize(R.id.widget_next, TypedValue.COMPLEX_UNIT_SP, 11f * ts)
-                rv.setProgressBar(R.id.widget_progress, 100, status.progress, false)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    rv.setColorStateList(R.id.widget_progress, "setProgressTintList", ColorStateList.valueOf(spec.accent))
+                if (theme.showNext && status.nextLabel.isNotEmpty()) {
+                    rv.setViewVisibility(R.id.widget_next, View.VISIBLE)
+                    rv.setTextViewText(R.id.widget_next, status.nextLabel)
+                    rv.setTextColor(R.id.widget_next, spec.mutedColor)
+                    rv.setTextViewTextSize(R.id.widget_next, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
+                } else {
+                    rv.setViewVisibility(R.id.widget_next, View.GONE)
                 }
             }
 
+            // Timer vs Idle
             if (status.remainingMs > 0L) {
                 rv.setViewVisibility(R.id.widget_timer, View.VISIBLE)
                 rv.setViewVisibility(R.id.widget_idle_text, View.GONE)
@@ -103,35 +153,41 @@ object WidgetUpdater {
                 }
                 rv.setTextColor(
                     R.id.widget_timer,
-                    if (kind == "lock") spec.accent else spec.textColor
+                    if (kind == "lock" || isBreak) accentOrBreak else spec.textColor
                 )
                 rv.setTextViewTextSize(
                     R.id.widget_timer,
                     TypedValue.COMPLEX_UNIT_SP,
-                    (if (kind == "2x2") 22f else if (kind == "lock") 16f else 19f) * ts
+                    (if (kind == "2x2") 28f else if (kind == "lock") 22f else 25f) * ts
                 )
             } else {
                 rv.setViewVisibility(R.id.widget_timer, View.GONE)
                 rv.setViewVisibility(R.id.widget_idle_text, View.VISIBLE)
-                rv.setTextViewText(R.id.widget_idle_text, "—")
-                rv.setTextColor(R.id.widget_idle_text, spec.mutedColor)
+                rv.setTextViewText(R.id.widget_idle_text, if (isIdle) "✓" else "—")
+                rv.setTextColor(R.id.widget_idle_text, accentOrBreak)
             }
 
+            // 4x4: all lessons of the day
             if (kind == "4x4") {
                 rv.removeAllViews(R.id.widget_lessons_list)
                 for (lesson in status.todayLessons) {
                     val row = RemoteViews(context.packageName, R.layout.widget_4x4_row)
                     row.setTextViewText(R.id.row_num, "${lesson.number}.")
-                    row.setTextColor(R.id.row_num, spec.accent)
-                    row.setTextViewTextSize(R.id.row_num, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
+                    row.setTextColor(R.id.row_num, accentOrBreak)
+                    row.setTextViewTextSize(R.id.row_num, TypedValue.COMPLEX_UNIT_SP, 12f * ts)
 
-                    row.setTextViewText(R.id.row_subject, lesson.subject)
+                    val rowSubj = if (theme.showRoom && lesson.room.isNotEmpty()) {
+                        "${lesson.subject} (${lesson.room})"
+                    } else {
+                        lesson.subject
+                    }
+                    row.setTextViewText(R.id.row_subject, rowSubj)
                     row.setTextColor(R.id.row_subject, spec.textColor)
-                    row.setTextViewTextSize(R.id.row_subject, TypedValue.COMPLEX_UNIT_SP, 12f * ts)
+                    row.setTextViewTextSize(R.id.row_subject, TypedValue.COMPLEX_UNIT_SP, 12.5f * ts)
 
                     row.setTextViewText(R.id.row_time, lesson.startTime)
                     row.setTextColor(R.id.row_time, spec.mutedColor)
-                    row.setTextViewTextSize(R.id.row_time, TypedValue.COMPLEX_UNIT_SP, 11f * ts)
+                    row.setTextViewTextSize(R.id.row_time, TypedValue.COMPLEX_UNIT_SP, 11.5f * ts)
 
                     rv.addView(R.id.widget_lessons_list, row)
                 }

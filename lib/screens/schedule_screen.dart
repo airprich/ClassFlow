@@ -33,7 +33,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedDay = getTodayWeekdayKey(widget.now) ?? WeekdayKey.mon;
+    final today = getTodayWeekdayKey(widget.now);
+    final activeDays = widget.settings.studyDays.isNotEmpty
+        ? widget.settings.studyDays
+        : WeekdayKey.values;
+    _selectedDay =
+        (today != null && activeDays.contains(today)) ? today : activeDays.first;
   }
 
   void _openLessonDialog({LessonItem? existing}) {
@@ -294,7 +299,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
         const SizedBox(height: 12),
         Row(
-          children: kWeekdays.map((wd) {
+          children: kWeekdays
+              .where((wd) => widget.settings.studyDays.contains(wd.key))
+              .map((wd) {
             final selected = _selectedDay == wd.key;
             return Expanded(
               child: Padding(
@@ -404,7 +411,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 ),
                               ),
                               Text(
-                                '${formatHHMMDisplay(lesson.startTime, widget.settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, widget.settings.clockFormat)}${lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
+                                '${formatHHMMDisplay(lesson.startTime, widget.settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, widget.settings.clockFormat)}${widget.settings.showRoom && lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 12, color: p.muted),
