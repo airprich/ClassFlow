@@ -37,7 +37,7 @@ class ClassFlowApp extends StatefulWidget {
 class _ClassFlowAppState extends State<ClassFlowApp> {
   static const _widgetChannel = MethodChannel('com.classflow.app/widgets');
 
-  late AppSettings _settings;
+  late final ValueNotifier<AppSettings> _settingsNotifier;
   late WeeklySchedule _schedule;
   late List<BellSlot> _bells;
   late List<ChatMessage> _chatMessages;
@@ -52,13 +52,17 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
 
+  AppSettings get _settings => _settingsNotifier.value;
+
   @override
   void initState() {
     super.initState();
-    _settings = widget.storage.loadSettings();
+    final initial = widget.storage.loadSettings();
+    _settingsNotifier = ValueNotifier<AppSettings>(initial);
     _schedule = widget.storage.loadSchedule();
     _bells = widget.storage.loadBells();
-    _chatMessages = widget.storage.loadChatHistory();
+    _chatMessages =
+        initial.chatSaveHistory ? widget.storage.loadChatHistory() : [];
     _favFormulas = widget.storage.loadFavoriteFormulas();
 
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -73,6 +77,7 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   @override
   void dispose() {
     _clockTimer?.cancel();
+    _settingsNotifier.dispose();
     super.dispose();
   }
 
@@ -83,7 +88,8 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
     if (live.remainingSeconds <= 0) return;
     if (live.remainingSeconds <= leadMin * 60 &&
         live.remainingSeconds >= leadMin * 60 - 2) {
-      final key = '${now.year}-${now.month}-${now.day}-${live.headline}-${live.ringLabel}';
+      final key =
+          '${now.year}-${now.month}-${now.day}-${live.headline}-${live.ringLabel}';
       if (_lastBellAlertKey == key) return;
       _lastBellAlertKey = key;
       if (_settings.notifySound) {
@@ -94,7 +100,8 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
       }
       _messengerKey.currentState?.showSnackBar(
         SnackBar(
-          content: Text('Через $leadMin мин: ${live.ringLabel} (${live.headline})'),
+          content:
+              Text('Через $leadMin мин: ${live.ringLabel} (${live.headline})'),
           duration: const Duration(seconds: 4),
         ),
       );
@@ -120,8 +127,11 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   }
 
   void _updateSettings(AppSettings next) {
-    setState(() => _settings = next);
+    _settingsNotifier.value = next;
     widget.storage.saveSettings(next);
+    if (!next.chatSaveHistory) {
+      widget.storage.saveChatHistory([]);
+    }
     _syncAndroidWidgets();
   }
 
@@ -143,7 +153,9 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
 
   void _updateMessages(List<ChatMessage> next) {
     setState(() => _chatMessages = next);
-    widget.storage.saveChatHistory(next);
+    if (_settings.chatSaveHistory) {
+      widget.storage.saveChatHistory(next);
+    }
   }
 
   void _toggleFavoriteFormula(String id) {
@@ -168,8 +180,8 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
 
   Future<void> _resetAll() async {
     await widget.storage.resetAllData();
+    _settingsNotifier.value = const AppSettings();
     setState(() {
-      _settings = const AppSettings();
       _schedule = createDefaultSchedule();
       _bells = List<BellSlot>.from(kDefaultBells);
       _chatMessages = [];
@@ -182,10 +194,13 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   void _openThemes() {
     _navKey.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => ThemesScreen(
-          settings: _settings,
-          onUpdateTheme: _updateThemeSettings,
-          onUpdateSettings: _updateSettings,
+        builder: (_) => ValueListenableBuilder<AppSettings>(
+          valueListenable: _settingsNotifier,
+          builder: (_, liveSettings, __) => ThemesScreen(
+            settings: liveSettings,
+            onUpdateTheme: _updateThemeSettings,
+            onUpdateSettings: _updateSettings,
+          ),
         ),
       ),
     );
@@ -194,11 +209,14 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   void _openWidgets() {
     _navKey.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => WidgetsScreen(
-          settings: _settings,
-          schedule: _schedule,
-          bells: _bells,
-          onUpdateTheme: _updateThemeSettings,
+        builder: (_) => ValueListenableBuilder<AppSettings>(
+          valueListenable: _settingsNotifier,
+          builder: (_, liveSettings, __) => WidgetsScreen(
+            settings: liveSettings,
+            schedule: _schedule,
+            bells: _bells,
+            onUpdateTheme: _updateThemeSettings,
+          ),
         ),
       ),
     );
@@ -207,15 +225,19 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   void _openSettings() {
     _navKey.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsScreen(
-          settings: _settings,
-          schedule: _schedule,
-          onUpdateSettings: _updateSettings,
-          onImportSchedule: _updateSchedule,
-          onApplyBells: _updateBells,
-          onOpenThemes: _openThemes,
-          onOpenWidgets: _openWidgets,
-          onResetAll: _resetAll,
+        builder: (_) => ValueListenableBuilder<AppSettings>(
+          valueListenable: _settingsNotifier,
+          builder: (_, liveSettings, __) => SettingsScreen(
+            settings: liveSettings,
+            storage: widget.storage,
+            schedule: _schedule,
+            onUpdateSettings: _updateSettings,
+            onImportSchedule: _updateSchedule,
+            onApplyBells: _updateBells,
+            onOpenThemes: _openThemes,
+            onOpenWidgets: _openWidgets,
+            onResetAll: _resetAll,
+          ),
         ),
       ),
     );
@@ -223,166 +245,175 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = buildAppTheme(_settings);
-    final p = activePalette(_settings);
-    final ts = _settings.themeSettings;
+    final platBright = MediaQuery.platformBrightnessOf(context);
+    return ValueListenableBuilder<AppSettings>(
+      valueListenable: _settingsNotifier,
+      builder: (context, settings, _) {
+        final theme = buildAppTheme(settings, platformBrightness: platBright);
+        final p = activePalette(settings, platformBrightness: platBright);
+        final ts = settings.themeSettings;
 
-    return MaterialApp(
-      navigatorKey: _navKey,
-      scaffoldMessengerKey: _messengerKey,
-      title: _settings.appTitle.isEmpty ? 'ClassFlow' : _settings.appTitle,
-      debugShowCheckedModeBanner: false,
-      theme: theme,
-      builder: (context, child) {
-        final sysScale = MediaQuery.textScalerOf(context).scale(1.0);
-        final appScale = textScaleFromSettings(_settings);
-        final combined = (sysScale * appScale).clamp(0.85, 1.35);
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(combined),
+        return MaterialApp(
+          navigatorKey: _navKey,
+          scaffoldMessengerKey: _messengerKey,
+          title: settings.appTitle.isEmpty ? 'ClassFlow' : settings.appTitle,
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          builder: (context, child) {
+            final sysScale = MediaQuery.textScalerOf(context).scale(1.0);
+            final appScale = textScaleFromSettings(settings);
+            final combined = (sysScale * appScale).clamp(0.85, 1.35);
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(combined),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+          home: ThemedBackground(
+            settings: ts,
+            palette: p,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                title: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: p.accent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'CF',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: p.accentFg,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        settings.appTitle.isEmpty
+                            ? 'ClassFlow'
+                            : settings.appTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: p.onBg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  IconButton(
+                    onPressed: _openThemes,
+                    tooltip: 'Темы',
+                    icon: Icon(Icons.palette_outlined, color: p.onBg),
+                  ),
+                  IconButton(
+                    onPressed: _openWidgets,
+                    tooltip: 'Виджеты',
+                    icon: Icon(Icons.widgets_outlined, color: p.onBg),
+                  ),
+                  IconButton(
+                    onPressed: _openSettings,
+                    tooltip: 'Настройки',
+                    icon: Icon(Icons.settings_outlined, color: p.onBg),
+                  ),
+                ],
+              ),
+              body: AnimatedSwitcher(
+                duration: ts.animDuration(180),
+                child: KeyedSubtree(
+                  key: ValueKey(_activeTab),
+                  child: switch (_activeTab) {
+                    TabId.home => HomeScreen(
+                        settings: settings,
+                        now: _now,
+                        schedule: _schedule,
+                        bells: _bells,
+                        onNavigateTab: (t) => setState(() => _activeTab = t),
+                        onToggleHomework: _toggleHomework,
+                      ),
+                    TabId.chat => ChatScreen(
+                        settings: settings,
+                        storage: widget.storage,
+                        messages: _chatMessages,
+                        onUpdateMessages: _updateMessages,
+                        initialPrompt: _chatInitialPrompt,
+                        onClearInitialPrompt: () =>
+                            setState(() => _chatInitialPrompt = ''),
+                        onOpenSettings: _openSettings,
+                      ),
+                    TabId.schedule => ScheduleScreen(
+                        settings: settings,
+                        now: _now,
+                        schedule: _schedule,
+                        bells: _bells,
+                        onUpdateSchedule: _updateSchedule,
+                        onUpdateBells: _updateBells,
+                      ),
+                    TabId.games => GamesScreen(
+                        settings: settings,
+                        storage: widget.storage,
+                      ),
+                    TabId.tools => ToolsScreen(
+                        settings: settings,
+                        favoriteIds: _favFormulas,
+                        onToggleFavorite: _toggleFavoriteFormula,
+                        onAskAI: (prompt) => setState(() {
+                          _chatInitialPrompt = prompt;
+                          _activeTab = TabId.chat;
+                        }),
+                      ),
+                  },
+                ),
+              ),
+              bottomNavigationBar: NavigationBar(
+                selectedIndex: _activeTab.index,
+                onDestinationSelected: (idx) =>
+                    setState(() => _activeTab = TabId.values[idx]),
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: 'Главная',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.chat_bubble_outline),
+                    selectedIcon: Icon(Icons.chat_bubble),
+                    label: 'ИИ-Чат',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.calendar_today_outlined),
+                    selectedIcon: Icon(Icons.calendar_today),
+                    label: 'Уроки',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.sports_esports_outlined),
+                    selectedIcon: Icon(Icons.sports_esports),
+                    label: 'Игры',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.calculate_outlined),
+                    selectedIcon: Icon(Icons.calculate),
+                    label: 'Формулы',
+                  ),
+                ],
+              ),
+            ),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
-      home: ThemedBackground(
-        settings: ts,
-        palette: p,
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: p.accent,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'CF',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: p.accentFg,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _settings.appTitle.isEmpty ? 'ClassFlow' : _settings.appTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: p.onBg,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(
-                onPressed: _openThemes,
-                tooltip: 'Темы',
-                icon: Icon(Icons.palette_outlined, color: p.onBg),
-              ),
-              IconButton(
-                onPressed: _openWidgets,
-                tooltip: 'Виджеты',
-                icon: Icon(Icons.widgets_outlined, color: p.onBg),
-              ),
-              IconButton(
-                onPressed: _openSettings,
-                tooltip: 'Настройки',
-                icon: Icon(Icons.settings_outlined, color: p.onBg),
-              ),
-            ],
-          ),
-          body: AnimatedSwitcher(
-            duration: ts.animDuration(180),
-            child: KeyedSubtree(
-              key: ValueKey(_activeTab),
-              child: switch (_activeTab) {
-                TabId.home => HomeScreen(
-                    settings: _settings,
-                    now: _now,
-                    schedule: _schedule,
-                    bells: _bells,
-                    onNavigateTab: (t) => setState(() => _activeTab = t),
-                    onToggleHomework: _toggleHomework,
-                  ),
-                TabId.chat => ChatScreen(
-                    settings: _settings,
-                    messages: _chatMessages,
-                    onUpdateMessages: _updateMessages,
-                    initialPrompt: _chatInitialPrompt,
-                    onClearInitialPrompt: () =>
-                        setState(() => _chatInitialPrompt = ''),
-                    onOpenSettings: _openSettings,
-                  ),
-                TabId.schedule => ScheduleScreen(
-                    settings: _settings,
-                    now: _now,
-                    schedule: _schedule,
-                    bells: _bells,
-                    onUpdateSchedule: _updateSchedule,
-                    onUpdateBells: _updateBells,
-                  ),
-                TabId.games => GamesScreen(
-                    settings: _settings,
-                    storage: widget.storage,
-                  ),
-                TabId.tools => ToolsScreen(
-                    settings: _settings,
-                    favoriteIds: _favFormulas,
-                    onToggleFavorite: _toggleFavoriteFormula,
-                    onAskAI: (prompt) => setState(() {
-                      _chatInitialPrompt = prompt;
-                      _activeTab = TabId.chat;
-                    }),
-                  ),
-              },
-            ),
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _activeTab.index,
-            onDestinationSelected: (idx) =>
-                setState(() => _activeTab = TabId.values[idx]),
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Главная',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline),
-                selectedIcon: Icon(Icons.chat_bubble),
-                label: 'ИИ-Чат',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.calendar_today_outlined),
-                selectedIcon: Icon(Icons.calendar_today),
-                label: 'Уроки',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.sports_esports_outlined),
-                selectedIcon: Icon(Icons.sports_esports),
-                label: 'Игры',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.calculate_outlined),
-                selectedIcon: Icon(Icons.calculate),
-                label: 'Формулы',
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

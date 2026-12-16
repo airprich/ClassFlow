@@ -85,6 +85,7 @@ class ThemeSettings {
     this.bgStyle = BgStyle.gradient,
     this.animation = AnimMode.normal,
     this.accentOverride = 0,
+    this.followSystemTheme = false,
     this.customBg = 0xFF0F172A,
     this.customAccent = 0xFFF472B6,
     this.customAccent2 = 0xFF60A5FA,
@@ -109,6 +110,7 @@ class ThemeSettings {
   final BgStyle bgStyle;
   final AnimMode animation;
   final int accentOverride; // 0 = по умолчанию темы
+  final bool followSystemTheme;
   final int customBg;
   final int customAccent;
   final int customAccent2;
@@ -134,6 +136,7 @@ class ThemeSettings {
     BgStyle? bgStyle,
     AnimMode? animation,
     int? accentOverride,
+    bool? followSystemTheme,
     int? customBg,
     int? customAccent,
     int? customAccent2,
@@ -158,6 +161,7 @@ class ThemeSettings {
       bgStyle: bgStyle ?? this.bgStyle,
       animation: animation ?? this.animation,
       accentOverride: accentOverride ?? this.accentOverride,
+      followSystemTheme: followSystemTheme ?? this.followSystemTheme,
       customBg: customBg ?? this.customBg,
       customAccent: customAccent ?? this.customAccent,
       customAccent2: customAccent2 ?? this.customAccent2,
@@ -189,6 +193,7 @@ class ThemeSettings {
         'bgStyle': bgStyle.name,
         'animation': animation.name,
         'accentOverride': accentOverride,
+        'followSystemTheme': followSystemTheme,
         'customBg': customBg,
         'customAccent': customAccent,
         'customAccent2': customAccent2,
@@ -217,6 +222,7 @@ class ThemeSettings {
       bgStyle: _enumByName(BgStyle.values, json['bgStyle'] as String?, d.bgStyle),
       animation: _enumByName(AnimMode.values, json['animation'] as String?, d.animation),
       accentOverride: (json['accentOverride'] as num?)?.toInt() ?? d.accentOverride,
+      followSystemTheme: json['followSystemTheme'] as bool? ?? d.followSystemTheme,
       customBg: (json['customBg'] as num?)?.toInt() ?? d.customBg,
       customAccent: (json['customAccent'] as num?)?.toInt() ?? d.customAccent,
       customAccent2: (json['customAccent2'] as num?)?.toInt() ?? d.customAccent2,

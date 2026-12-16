@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import '../data/default_data.dart';
 import '../models/classflow_models.dart';
 import '../models/theme_settings.dart';
-import '../services/gemini_service.dart';
+import '../services/ai_service.dart';
+import '../services/storage_service.dart';
 import '../theme/palettes.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
@@ -14,6 +15,7 @@ import '../widgets/themed_background.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
+  final StorageService storage;
   final WeeklySchedule schedule;
   final ValueChanged<AppSettings> onUpdateSettings;
   final ValueChanged<WeeklySchedule> onImportSchedule;
@@ -25,6 +27,7 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
+    required this.storage,
     required this.schedule,
     required this.onUpdateSettings,
     required this.onImportSchedule,
@@ -40,28 +43,220 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _testingApi = false;
+  bool _loadingModels = false;
   String? _testResult;
+  String? _detectHint;
   bool _obscureKey = true;
 
-  static const _models = [
-    ('gemini-2.5-flash', 'Быстрая · Free Tier'),
-    ('gemini-2.5-flash-lite', 'Лёгкая и экономичная'),
-    ('gemini-2.5-pro', 'Сложные задачи'),
-  ];
+  late final TextEditingController _tokenCtrl;
+  late final TextEditingController _baseUrlCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _sysPromptCtrl;
+  String _loadedProfileId = '';
 
-  Future<void> _testGemini() async {
+  @override
+  void initState() {
+    super.initState();
+    _tokenCtrl = TextEditingController();
+    _baseUrlCtrl = TextEditingController();
+    _modelCtrl = TextEditingController();
+    _sysPromptCtrl = TextEditingController(text: widget.settings.aiSystemPrompt);
+    _syncControllersFromProfile();
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.activeAiProfileId !=
+        widget.settings.activeAiProfileId) {
+      _syncControllersFromProfile();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tokenCtrl.dispose();
+    _baseUrlCtrl.dispose();
+    _modelCtrl.dispose();
+    _sysPromptCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _syncControllersFromProfile() async {
+    final profile = widget.settings.activeAiProfile;
+    _loadedProfileId = profile.id;
+    _baseUrlCtrl.text = profile.baseUrl;
+    _modelCtrl.text = profile.model;
+    final token = await widget.storage.getToken(profile.id);
+    if (mounted && _loadedProfileId == profile.id) {
+      _tokenCtrl.text = token;
+      setState(() => _detectHint = null);
+    }
+  }
+
+  void _updateActiveProfile(AiProfile Function(AiProfile) updater) {
+    final cur = widget.settings.activeAiProfile;
+    final updated = updater(cur);
+    final list = widget.settings.aiProfiles
+        .map((p) => p.id == cur.id ? updated : p)
+        .toList();
+    widget.onUpdateSettings(widget.settings.copyWith(aiProfiles: list));
+  }
+
+  Future<void> _onTokenChanged(String value) async {
+    final profile = widget.settings.activeAiProfile;
+    await widget.storage.saveToken(profile.id, value);
+    final det = AiService.detectFromToken(value);
+    setState(() => _detectHint = det.hint);
+    if (det.provider != null && !det.ambiguous) {
+      final newUrl = det.suggestedBaseUrl ?? det.provider!.defaultBaseUrl;
+      _baseUrlCtrl.text = newUrl;
+      _updateActiveProfile(
+          (p) => p.copyWith(provider: det.provider, baseUrl: newUrl));
+    }
+  }
+
+  Future<void> _addProfileDialog() async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Новый профиль ИИ'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(labelText: 'Название профиля'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () {
+              final name = ctrl.text.trim();
+              if (name.isEmpty) return;
+              final id = 'p-${DateTime.now().millisecondsSinceEpoch}';
+              final created = AiProfile(
+                id: id,
+                name: name,
+                provider: AiProviderType.openai,
+                baseUrl: AiProviderType.openai.defaultBaseUrl,
+                model: '',
+              );
+              final next = [...widget.settings.aiProfiles, created];
+              widget.onUpdateSettings(widget.settings.copyWith(
+                aiProfiles: next,
+                activeAiProfileId: id,
+              ));
+              Navigator.pop(ctx);
+            },
+            child: const Text('Создать'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteCurrentProfile() async {
+    if (widget.settings.aiProfiles.length <= 1) return;
+    final cur = widget.settings.activeAiProfile;
+    await widget.storage.deleteToken(cur.id);
+    final next =
+        widget.settings.aiProfiles.where((p) => p.id != cur.id).toList();
+    widget.onUpdateSettings(widget.settings.copyWith(
+      aiProfiles: next,
+      activeAiProfileId: next.first.id,
+    ));
+  }
+
+  Future<void> _pickModelFromApi() async {
+    final profile = widget.settings.activeAiProfile;
+    setState(() {
+      _loadingModels = true;
+      _testResult = null;
+    });
+    try {
+      final token = await widget.storage.getToken(profile.id);
+      final models = await AiService.fetchModels(profile: profile, token: token);
+      if (!mounted) return;
+      if (models.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Провайдер вернул пустой список моделей')),
+        );
+        return;
+      }
+      var query = '';
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setLocal) {
+            final filtered = models
+                .where((m) => m.toLowerCase().contains(query.toLowerCase()))
+                .toList();
+            return AlertDialog(
+              title: const Text('Выбор модели'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 360,
+                child: Column(
+                  children: [
+                    TextField(
+                      decoration: const InputDecoration(
+                        hintText: 'Поиск модели...',
+                        prefixIcon: Icon(Icons.search),
+                        isDense: true,
+                      ),
+                      onChanged: (v) => setLocal(() => query = v),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final m = filtered[i];
+                          return ListTile(
+                            dense: true,
+                            title: Text(m, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onTap: () {
+                              _modelCtrl.text = m;
+                              _updateActiveProfile((p) => p.copyWith(model: m));
+                              Navigator.pop(ctx);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Закрыть')),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _testResult = e.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _loadingModels = false);
+    }
+  }
+
+  Future<void> _testConnection() async {
+    final profile = widget.settings.activeAiProfile;
     setState(() {
       _testingApi = true;
       _testResult = null;
     });
     try {
-      final msg = await GeminiService.testConnection(
-        apiKey: GeminiService.resolveApiKey(widget.settings),
-        modelId: widget.settings.aiModel,
-      );
-      setState(() => _testResult = msg);
+      final token = await widget.storage.getToken(profile.id);
+      final msg = await AiService.testConnection(profile: profile, token: token);
+      if (mounted) setState(() => _testResult = msg);
     } catch (e) {
-      setState(() => _testResult = 'Ошибка: $e');
+      if (mounted) setState(() => _testResult = e.toString());
     } finally {
       if (mounted) setState(() => _testingApi = false);
     }
@@ -72,10 +267,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     for (final e in widget.schedule.entries) {
       map[e.key.name] = e.value.map((l) => l.toJson()).toList();
     }
-    final jsonStr = jsonEncode(map);
-    Clipboard.setData(ClipboardData(text: jsonStr));
+    Clipboard.setData(ClipboardData(text: jsonEncode(map)));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Расписание (JSON) скопировано в буфер обмена')),
+      const SnackBar(content: Text('Расписание (JSON) скопировано в буфер')),
     );
   }
 
@@ -88,16 +282,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: TextField(
           controller: ctrl,
           maxLines: 5,
-          decoration: const InputDecoration(
-            hintText: 'Вставьте JSON расписания...',
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(hintText: 'Вставьте JSON расписания...'),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
+              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
           FilledButton(
             onPressed: () {
               try {
@@ -116,7 +305,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 widget.onImportSchedule(next);
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Расписание успешно импортировано')),
+                  const SnackBar(content: Text('Расписание импортировано')),
                 );
               } catch (_) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -133,22 +322,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
     final s = widget.settings;
     final ts = s.themeSettings;
+    final profile = s.activeAiProfile;
 
     return ThemedBackground(
       settings: ts,
       palette: p,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('Настройки'),
-        ),
+        appBar: AppBar(title: const Text('Настройки')),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            // Быстрые переходы: Оформление (Темы) и Виджеты
+            // Быстрые переходы: Оформление и Виджеты
             Row(
               children: [
                 Expanded(
@@ -166,26 +355,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Text('Оформление',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.onBg)),
                               Text(
-                                'Оформление',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.onBg),
-                              ),
-                              Text(
-                                themeList
-                                    .firstWhere(
-                                      (t) => t.id == ts.themeId,
-                                      orElse: () => themeList.first,
-                                    )
-                                    .name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: p.muted),
-                              ),
+                                  themeList
+                                      .firstWhere((t) => t.id == ts.themeId,
+                                          orElse: () => themeList.first)
+                                      .name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      TextStyle(fontSize: 12, color: p.muted)),
                             ],
                           ),
                         ),
@@ -209,21 +394,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Виджеты',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.onBg),
-                              ),
-                              Text(
-                                ts.widgetStyle.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: p.muted),
-                              ),
+                              Text('Виджеты',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.onBg)),
+                              Text(ts.widgetStyle.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      TextStyle(fontSize: 12, color: p.muted)),
                             ],
                           ),
                         ),
@@ -299,9 +481,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Expanded(
                       child: TextFormField(
                         initialValue: s.bellStartTime,
-                        decoration: const InputDecoration(
-                            labelText: '1 урок (ЧЧ:ММ)',
-                            border: OutlineInputBorder()),
+                        decoration:
+                            const InputDecoration(labelText: '1 урок (ЧЧ:ММ)'),
                         onChanged: (v) => widget
                             .onUpdateSettings(s.copyWith(bellStartTime: v)),
                       ),
@@ -311,9 +492,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: TextFormField(
                         initialValue: '${s.lessonDurationMin}',
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Урок (мин)',
-                            border: OutlineInputBorder()),
+                        decoration:
+                            const InputDecoration(labelText: 'Урок (мин)'),
                         onChanged: (v) {
                           final n = int.tryParse(v);
                           if (n != null && n >= 15 && n <= 90) {
@@ -323,24 +503,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: '${s.breakDurationMin}',
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Перемена',
-                            border: OutlineInputBorder()),
-                        onChanged: (v) {
-                          final n = int.tryParse(v);
-                          if (n != null && n >= 5 && n <= 60) {
-                            widget.onUpdateSettings(
-                                s.copyWith(breakDurationMin: n));
-                          }
-                        },
-                      ),
-                    ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  initialValue: '${s.breakDurationMin}',
+                  keyboardType: TextInputType.number,
+                  decoration:
+                      const InputDecoration(labelText: 'Перемена (мин)'),
+                  onChanged: (v) {
+                    final n = int.tryParse(v);
+                    if (n != null && n >= 5 && n <= 60) {
+                      widget.onUpdateSettings(s.copyWith(breakDurationMin: n));
+                    }
+                  },
                 ),
                 const SizedBox(height: 12),
                 _label(p, 'Учебные дни недели'),
@@ -421,20 +597,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
 
-            // 4. ИИ-ассистент
+            // 4. Универсальный ИИ-ассистент
             _sectionCard(
               p,
               ts,
               icon: Icons.auto_awesome_outlined,
-              title: 'ИИ-ассистент (Gemini API)',
+              title: 'ИИ-ассистент',
               children: [
-                TextFormField(
-                  initialValue: s.geminiApiKey,
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: profile.id,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Профиль подключения'),
+                        items: s.aiProfiles
+                            .map((pr) => DropdownMenuItem(
+                                  value: pr.id,
+                                  child: Text(pr.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (id) {
+                          if (id != null) {
+                            widget.onUpdateSettings(
+                                s.copyWith(activeAiProfileId: id));
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                      onPressed: _addProfileDialog,
+                      tooltip: 'Добавить профиль',
+                      icon: const Icon(Icons.add),
+                    ),
+                    if (s.aiProfiles.length > 1)
+                      IconButton.outlined(
+                        onPressed: _deleteCurrentProfile,
+                        tooltip: 'Удалить профиль',
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _tokenCtrl,
                   obscureText: _obscureKey,
                   decoration: InputDecoration(
-                    labelText: 'Gemini API-ключ',
-                    hintText: 'AIza...',
-                    border: const OutlineInputBorder(),
+                    labelText: 'API-токен (хранится защищённо)',
+                    hintText: 'AIza... / sk-... / gsk_...',
                     suffixIcon: IconButton(
                       icon: Icon(_obscureKey
                           ? Icons.visibility
@@ -443,38 +657,152 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           setState(() => _obscureKey = !_obscureKey),
                     ),
                   ),
-                  onChanged: (v) => widget
-                      .onUpdateSettings(s.copyWith(geminiApiKey: v.trim())),
+                  onChanged: _onTokenChanged,
                 ),
+                if (_detectHint != null) ...[
+                  const SizedBox(height: 6),
+                  Text(_detectHint!,
+                      style: TextStyle(fontSize: 12, color: p.readableAccent)),
+                ],
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _models.any((m) => m.$1 == s.aiModel)
-                      ? s.aiModel
-                      : _models.first.$1,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Модель Gemini',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: _models
-                      .map((m) => DropdownMenuItem(
-                            value: m.$1,
-                            child: Text(
-                              '${m.$1} — ${m.$2}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ))
+                _label(p, 'Формат API провайдера'),
+                PillSelector<AiProviderType>(
+                  items: AiProviderType.values
+                      .map((e) => (e, e.label))
                       .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      widget.onUpdateSettings(s.copyWith(aiModel: v));
-                    }
+                  selected: profile.provider,
+                  settings: ts,
+                  palette: p,
+                  onSelect: (prov) {
+                    _baseUrlCtrl.text = prov.defaultBaseUrl;
+                    _updateActiveProfile((pr) => pr.copyWith(
+                        provider: prov, baseUrl: prov.defaultBaseUrl));
                   },
                 ),
                 const SizedBox(height: 12),
+                TextField(
+                  controller: _baseUrlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Base URL (можно локальный сервер)',
+                    hintText: 'https://api.openai.com/v1',
+                  ),
+                  onChanged: (v) =>
+                      _updateActiveProfile((pr) => pr.copyWith(baseUrl: v.trim())),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _modelCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Модель (вручную или из списка)',
+                          hintText: 'gpt-4o-mini / claude-3-5-sonnet...',
+                        ),
+                        onChanged: (v) =>
+                            _updateActiveProfile((pr) => pr.copyWith(model: v.trim())),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _loadingModels ? null : _pickModelFromApi,
+                      icon: _loadingModels
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.list_alt, size: 18),
+                      label: const Text('Список'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _sysPromptCtrl,
+                  maxLines: 3,
+                  decoration:
+                      const InputDecoration(labelText: 'Системный промпт'),
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(aiSystemPrompt: v)),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _label(p, 'Temperature'),
+                    Text(s.aiTemperature.toStringAsFixed(1),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: p.readableAccent)),
+                  ],
+                ),
+                Slider(
+                  value: s.aiTemperature,
+                  min: 0.0,
+                  max: 1.5,
+                  divisions: 15,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(aiTemperature: v)),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _label(p, 'Макс. токенов ответа'),
+                    Text('${s.aiMaxTokens}',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: p.readableAccent)),
+                  ],
+                ),
+                Slider(
+                  value: s.aiMaxTokens.toDouble(),
+                  min: 256,
+                  max: 8192,
+                  divisions: 31,
+                  onChanged: (v) => widget
+                      .onUpdateSettings(s.copyWith(aiMaxTokens: v.round())),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _label(p, 'Длина контекста (сообщений)'),
+                    Text('${s.aiContextLength}',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: p.readableAccent)),
+                  ],
+                ),
+                Slider(
+                  value: s.aiContextLength.toDouble(),
+                  min: 2,
+                  max: 30,
+                  divisions: 14,
+                  onChanged: (v) => widget
+                      .onUpdateSettings(s.copyWith(aiContextLength: v.round())),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Потоковый вывод (Streaming)',
+                      style: TextStyle(color: p.onBg)),
+                  value: s.aiStreaming,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(aiStreaming: v)),
+                ),
+                _label(p, 'Обращение'),
+                PillSelector<String>(
+                  items: const [
+                    ('ty', 'На «ты»'),
+                    ('vy', 'На «вы»'),
+                  ],
+                  selected: s.aiAddressStyle,
+                  settings: ts,
+                  palette: p,
+                  onSelect: (v) =>
+                      widget.onUpdateSettings(s.copyWith(aiAddressStyle: v)),
+                ),
+                const SizedBox(height: 12),
                 FilledButton.tonalIcon(
-                  onPressed: _testingApi ? null : _testGemini,
+                  onPressed: _testingApi ? null : _testConnection,
                   icon: _testingApi
                       ? const SizedBox(
                           width: 16,
@@ -488,23 +816,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(_testResult!,
                       style: TextStyle(fontSize: 12.5, color: p.muted)),
                 ],
-                const SizedBox(height: 12),
-                _label(p, 'Обращение'),
-                PillSelector<String>(
-                  items: const [
-                    ('ty', 'На «ты»'),
-                    ('vy', 'На «вы»'),
+              ],
+            ),
+
+            // 5. Настройки чата
+            _sectionCard(
+              p,
+              ts,
+              icon: Icons.chat_bubble_outline,
+              title: 'Чат',
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _label(p, 'Размер шрифта в чате'),
+                    Text('${s.chatFontSize.round()} sp',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: p.readableAccent)),
                   ],
-                  selected: s.aiAddressStyle,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (v) =>
-                      widget.onUpdateSettings(s.copyWith(aiAddressStyle: v)),
+                ),
+                Slider(
+                  value: s.chatFontSize,
+                  min: 12.0,
+                  max: 20.0,
+                  divisions: 8,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(chatFontSize: v)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Отправка по Enter',
+                      style: TextStyle(color: p.onBg)),
+                  value: s.chatSendOnEnter,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(chatSendOnEnter: v)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Сохранять историю чата',
+                      style: TextStyle(color: p.onBg)),
+                  value: s.chatSaveHistory,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(chatSaveHistory: v)),
                 ),
               ],
             ),
 
-            // 5. Данные и профиль
+            // 6. Данные и профиль
             _sectionCard(
               p,
               ts,
@@ -513,18 +872,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 TextFormField(
                   initialValue: s.appTitle,
-                  decoration: const InputDecoration(
-                      labelText: 'Название приложения',
-                      border: OutlineInputBorder()),
+                  decoration:
+                      const InputDecoration(labelText: 'Название приложения'),
                   onChanged: (v) => widget.onUpdateSettings(
                       s.copyWith(appTitle: v.trim().isEmpty ? 'ClassFlow' : v)),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   initialValue: s.nickname,
-                  decoration: const InputDecoration(
-                      labelText: 'Ваше имя / никнейм',
-                      border: OutlineInputBorder()),
+                  decoration:
+                      const InputDecoration(labelText: 'Ваше имя / никнейм'),
                   onChanged: (v) =>
                       widget.onUpdateSettings(s.copyWith(nickname: v)),
                 ),
@@ -559,9 +916,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       showDialog<void>(
                         context: context,
                         builder: (ctx) => AlertDialog(
-                          title: const Text('Сбросить все настройки и данные?'),
+                          title:
+                              const Text('Сбросить все настройки и данные?'),
                           content: const Text(
-                              'Будут сброшены темы, расписание, рекорды и история чата.'),
+                              'Будут сброшены темы, расписание, токены, рекорды и история чата.'),
                           actions: [
                             TextButton(
                                 onPressed: () => Navigator.pop(ctx),

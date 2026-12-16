@@ -1,14 +1,18 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../models/classflow_models.dart';
-import '../services/gemini_service.dart';
+import '../services/ai_service.dart';
+import '../services/storage_service.dart';
 import '../theme/palettes.dart';
 import '../utils/theme_helper.dart';
 
 class ChatScreen extends StatefulWidget {
   final AppSettings settings;
+  final StorageService storage;
   final List<ChatMessage> messages;
   final ValueChanged<List<ChatMessage>> onUpdateMessages;
   final String initialPrompt;
@@ -18,6 +22,7 @@ class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
     required this.settings,
+    required this.storage,
     required this.messages,
     required this.onUpdateMessages,
     required this.initialPrompt,
@@ -35,6 +40,9 @@ class _ChatScreenState extends State<ChatScreen> {
   final _picker = ImagePicker();
   ChatImageAttachment? _attachment;
   bool _loading = false;
+  bool _hasToken = true;
+  int _chatSessionId = 0;
+  http.Client? _activeClient;
 
   static const _quickPrompts = [
     ('Решить задачу пошагово', 'Реши задачу подробно и пошагово, объясняя каждое действие:\n'),
@@ -44,14 +52,40 @@ class _ChatScreenState extends State<ChatScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _checkToken();
+  }
+
+  @override
   void didUpdateWidget(covariant ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.activeAiProfileId != widget.settings.activeAiProfileId) {
+      _checkToken();
+    }
     if (widget.initialPrompt.isNotEmpty &&
         widget.initialPrompt != oldWidget.initialPrompt) {
       _inputCtrl.text = widget.initialPrompt;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         widget.onClearInitialPrompt();
       });
+    }
+  }
+
+  @override
+  void dispose() {
+    _activeClient?.close();
+    _inputCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkToken() async {
+    final profile = widget.settings.activeAiProfile;
+    final token = await widget.storage.getToken(profile.id);
+    final isLocal = profile.baseUrl.trim().startsWith('http://');
+    if (mounted) {
+      setState(() => _hasToken = token.trim().isNotEmpty || isLocal);
     }
   }
 
@@ -86,6 +120,45 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  void _clearChat() {
+    _chatSessionId++;
+    _activeClient?.close();
+    _activeClient = null;
+    setState(() => _loading = false);
+    widget.onUpdateMessages([]);
+  }
+
+  void _stopGeneration() {
+    _chatSessionId++;
+    _activeClient?.close();
+    _activeClient = null;
+    if (mounted) {
+      setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _retryMessage(ChatMessage msg) async {
+    if (_loading) return;
+    final idx = widget.messages.indexWhere((m) => m.id == msg.id);
+    if (idx < 0) return;
+
+    // Find the preceding user message
+    ChatMessage? lastUser;
+    int userIdx = -1;
+    for (var i = idx; i >= 0; i--) {
+      if (widget.messages[i].role == ChatRole.user) {
+        lastUser = widget.messages[i];
+        userIdx = i;
+        break;
+      }
+    }
+    if (lastUser == null) return;
+
+    final baseHistory = widget.messages.sublist(0, userIdx + 1);
+    widget.onUpdateMessages(baseHistory);
+    await _runAiRequest(baseHistory);
+  }
+
   Future<void> _send() async {
     final text = _inputCtrl.text.trim();
     if ((text.isEmpty && _attachment == null) || _loading) return;
@@ -101,39 +174,81 @@ class _ChatScreenState extends State<ChatScreen> {
     final updated = [...widget.messages, userMsg];
     widget.onUpdateMessages(updated);
     _inputCtrl.clear();
-    setState(() {
-      _attachment = null;
-      _loading = true;
-    });
+    setState(() => _attachment = null);
     _scrollToBottom();
 
-    try {
-      final apiKey = GeminiService.resolveApiKey(widget.settings);
-      final reply = await GeminiService.generateContent(
-        apiKey: apiKey,
-        modelId: widget.settings.aiModel,
-        history: updated,
-        systemInstruction: GeminiService.buildSystemPrompt(widget.settings),
-        temperature: widget.settings.aiTemperature,
-      );
+    await _runAiRequest(updated);
+  }
 
-      final assistantMsg = ChatMessage(
-        id: 'a-${DateTime.now().millisecondsSinceEpoch}',
-        role: ChatRole.assistant,
-        text: reply.text,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
-      );
-      widget.onUpdateMessages([...updated, assistantMsg]);
+  Future<void> _runAiRequest(List<ChatMessage> conversation) async {
+    final reqSession = _chatSessionId;
+    final client = http.Client();
+    _activeClient = client;
+
+    setState(() => _loading = true);
+
+    final profile = widget.settings.activeAiProfile;
+    final token = await widget.storage.getToken(profile.id);
+    if (mounted) {
+      final isLocal = profile.baseUrl.trim().startsWith('http://');
+      setState(() => _hasToken = token.trim().isNotEmpty || isLocal);
+    }
+
+    // Apply context length limit
+    final maxCtx = widget.settings.aiContextLength;
+    final contextSlice = conversation.length > maxCtx
+        ? conversation.sublist(conversation.length - maxCtx)
+        : conversation;
+
+    final assistantId = 'a-${DateTime.now().millisecondsSinceEpoch}';
+    final buf = StringBuffer();
+    var addedAssistant = false;
+
+    try {
+      await for (final chunk in AiService.streamChat(
+        client: client,
+        profile: profile,
+        token: token,
+        history: contextSlice,
+        systemInstruction: AiService.buildSystemPrompt(widget.settings),
+        temperature: widget.settings.aiTemperature,
+        maxTokens: widget.settings.aiMaxTokens,
+        streaming: widget.settings.aiStreaming,
+      )) {
+        if (!mounted || _chatSessionId != reqSession) return;
+        buf.write(chunk);
+        final current = List<ChatMessage>.from(widget.messages);
+        final aiMsg = ChatMessage(
+          id: assistantId,
+          role: ChatRole.assistant,
+          text: buf.toString(),
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+        );
+        if (!addedAssistant) {
+          current.add(aiMsg);
+          addedAssistant = true;
+        } else if (current.isNotEmpty && current.last.id == assistantId) {
+          current[current.length - 1] = aiMsg;
+        }
+        widget.onUpdateMessages(current);
+        _scrollToBottom();
+      }
     } catch (e) {
-      final errMsg = ChatMessage(
-        id: 'e-${DateTime.now().millisecondsSinceEpoch}',
-        role: ChatRole.error,
-        text: e.toString(),
-        timestamp: DateTime.now().millisecondsSinceEpoch,
+      if (!mounted || _chatSessionId != reqSession) return;
+      final current = List<ChatMessage>.from(widget.messages);
+      current.add(
+        ChatMessage(
+          id: 'e-${DateTime.now().millisecondsSinceEpoch}',
+          role: ChatRole.error,
+          text: e.toString(),
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+        ),
       );
-      widget.onUpdateMessages([...updated, errMsg]);
+      widget.onUpdateMessages(current);
     } finally {
-      if (mounted) {
+      client.close();
+      if (_activeClient == client) _activeClient = null;
+      if (mounted && _chatSessionId == reqSession) {
         setState(() => _loading = false);
         _scrollToBottom();
       }
@@ -145,7 +260,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
           _scrollCtrl.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
       }
@@ -154,8 +269,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = activePalette(widget.settings);
-    final hasKey = GeminiService.resolveApiKey(widget.settings).isNotEmpty;
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
+    final profile = widget.settings.activeAiProfile;
 
     return Column(
       children: [
@@ -171,7 +287,8 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Модель: ${widget.settings.aiModel}',
+                  '${profile.name} · ${profile.model.isEmpty ? "модель не задана" : profile.model}',
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: 12.5,
@@ -181,10 +298,9 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               if (widget.messages.isNotEmpty)
                 IconButton(
-                  onPressed: () => widget.onUpdateMessages([]),
+                  onPressed: _clearChat,
                   tooltip: 'Очистить чат',
-                  icon: Icon(Icons.delete_outline,
-                      size: 19, color: p.muted),
+                  icon: Icon(Icons.delete_outline, size: 19, color: p.muted),
                 ),
               IconButton(
                 onPressed: widget.onOpenSettings,
@@ -194,7 +310,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
         ),
-        if (!hasKey)
+        if (!_hasToken)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -205,7 +321,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Для работы чата укажите Gemini API-ключ в настройках.',
+                    'Укажите API-токен в Настройках → ИИ-ассистент.',
                     style: TextStyle(fontSize: 12.5, color: p.onBg),
                   ),
                 ),
@@ -238,9 +354,17 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            Text('ClassFlow ИИ думает...',
-                                style: TextStyle(
-                                    fontSize: 13, color: p.muted)),
+                            Expanded(
+                              child: Text('ИИ печатает...',
+                                  style:
+                                      TextStyle(fontSize: 13, color: p.muted)),
+                            ),
+                            TextButton.icon(
+                              onPressed: _stopGeneration,
+                              icon: const Icon(Icons.stop_circle_outlined,
+                                  size: 16),
+                              label: const Text('Стоп'),
+                            ),
                           ],
                         ),
                       );
@@ -294,8 +418,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   controller: _inputCtrl,
                   minLines: 1,
                   maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
+                  textInputAction: widget.settings.chatSendOnEnter
+                      ? TextInputAction.send
+                      : TextInputAction.newline,
+                  onSubmitted:
+                      widget.settings.chatSendOnEnter ? (_) => _send() : null,
                   decoration: InputDecoration(
                     hintText: 'Спросите про задачу или тему...',
                     filled: true,
@@ -311,8 +438,9 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               const SizedBox(width: 8),
               IconButton.filled(
-                onPressed: _loading ? null : _send,
-                icon: const Icon(Icons.arrow_upward),
+                onPressed: _loading ? _stopGeneration : _send,
+                tooltip: _loading ? 'Остановить' : 'Отправить',
+                icon: Icon(_loading ? Icons.stop : Icons.arrow_upward),
               ),
             ],
           ),
@@ -364,20 +492,23 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildMessageBubble(ThemePalette p, ChatMessage msg) {
     final isUser = msg.role == ChatRole.user;
     final isError = msg.role == ChatRole.error;
+    final fontSize = widget.settings.chatFontSize;
+
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.85,
+          maxWidth: MediaQuery.of(context).size.width * 0.86,
         ),
         decoration: BoxDecoration(
           color: isUser
               ? p.accent
               : isError
                   ? const Color(0xFFEF4444).withValues(alpha: 0.15)
-                  : p.surface.withValues(alpha: widget.settings.themeSettings.cardAlpha),
+                  : p.surface.withValues(
+                      alpha: widget.settings.themeSettings.cardAlpha),
           borderRadius: BorderRadius.circular(14),
           border: isUser
               ? null
@@ -401,26 +532,73 @@ class _ChatScreenState extends State<ChatScreen> {
             if (isUser)
               Text(
                 msg.text,
-                style: TextStyle(color: p.accentFg, fontSize: 14),
+                style: TextStyle(color: p.accentFg, fontSize: fontSize),
               )
             else if (isError)
               Text(
                 msg.text,
-                style: const TextStyle(color: Color(0xFFEF4444), fontSize: 13.5),
+                style: TextStyle(
+                    color: const Color(0xFFEF4444), fontSize: fontSize - 0.5),
               )
             else
               MarkdownBody(
                 data: msg.text,
                 selectable: true,
                 styleSheet: MarkdownStyleSheet(
-                  p: TextStyle(color: p.onBg, fontSize: 14, height: 1.45),
+                  p: TextStyle(color: p.onBg, fontSize: fontSize, height: 1.45),
                   code: TextStyle(
-                    fontFamily: 'monospace',
+                    fontFamily: 'ClassFlowMono',
                     backgroundColor: p.inset,
                     color: p.readableAccent,
                   ),
                 ),
               ),
+            if (!isUser && !_loading) ...[
+              const SizedBox(height: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: msg.text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Ответ скопирован')),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.copy, size: 14, color: p.muted),
+                          const SizedBox(width: 4),
+                          Text('Копировать',
+                              style: TextStyle(fontSize: 11.5, color: p.muted)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _retryMessage(msg),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.refresh, size: 14, color: p.muted),
+                          const SizedBox(width: 4),
+                          Text('Повторить',
+                              style: TextStyle(fontSize: 11.5, color: p.muted)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

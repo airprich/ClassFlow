@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/default_data.dart';
 import '../models/classflow_models.dart';
@@ -13,11 +14,58 @@ class StorageService {
   static const String k2048StateKey = 'classflow_2048_state_v1';
   static const String kMinesBestKey = 'classflow_mines_best_v1';
   static const String kGamesMutedKey = 'classflow_games_muted_v1';
+  static const String _kTokenPrefix = 'classflow_ai_token_';
 
   late final SharedPreferences _prefs;
+  final FlutterSecureStorage _secure = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    await _migrateLegacyToken();
+  }
+
+  Future<void> _migrateLegacyToken() async {
+    try {
+      final raw = _prefs.getString(kSettingsKey);
+      if (raw == null || raw.isEmpty) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final legacyKey = (map['geminiApiKey'] as String?)?.trim() ?? '';
+      if (legacyKey.isNotEmpty) {
+        final existing = await getToken('default');
+        if (existing.isEmpty) {
+          await saveToken('default', legacyKey);
+        }
+        map.remove('geminiApiKey');
+        await _prefs.setString(kSettingsKey, jsonEncode(map));
+      }
+    } catch (_) {}
+  }
+
+  Future<String> getToken(String profileId) async {
+    try {
+      return (await _secure.read(key: '$_kTokenPrefix$profileId')) ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> saveToken(String profileId, String token) async {
+    try {
+      final t = token.trim();
+      if (t.isEmpty) {
+        await _secure.delete(key: '$_kTokenPrefix$profileId');
+      } else {
+        await _secure.write(key: '$_kTokenPrefix$profileId', value: t);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> deleteToken(String profileId) async {
+    try {
+      await _secure.delete(key: '$_kTokenPrefix$profileId');
+    } catch (_) {}
   }
 
   AppSettings loadSettings() {
@@ -144,5 +192,8 @@ class StorageService {
 
   Future<void> resetAllData() async {
     await _prefs.clear();
+    try {
+      await _secure.deleteAll();
+    } catch (_) {}
   }
 }

@@ -49,7 +49,8 @@ class ThemesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = settings.themeSettings;
-    final pal = activePalette(settings);
+    final pal = activePalette(settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
 
     return ThemedBackground(
       settings: s,
@@ -241,32 +242,58 @@ class ThemesScreen extends StatelessWidget {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: _accentSwatches.map((c) {
-                        final sel = s.accentOverride == c;
-                        return GestureDetector(
-                          onTap: () =>
-                              onUpdateTheme(s.copyWith(accentOverride: c)),
+                      children: [
+                        ..._accentSwatches.map((c) {
+                          final sel = s.accentOverride == c;
+                          return GestureDetector(
+                            onTap: () =>
+                                onUpdateTheme(s.copyWith(accentOverride: c)),
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: c == 0 ? pal.inset : Color(c),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: sel ? pal.accent : pal.borderSubtle,
+                                  width: sel ? 2.5 : 1,
+                                ),
+                              ),
+                              child: c == 0
+                                  ? Icon(Icons.auto_awesome_rounded,
+                                      size: 15, color: pal.muted)
+                                  : null,
+                            ),
+                          );
+                        }),
+                        GestureDetector(
+                          onTap: () => _pickCustomAccent(context, s),
                           child: Container(
                             width: 30,
                             height: 30,
                             decoration: BoxDecoration(
-                              color: c == 0 ? pal.inset : Color(c),
+                              color: pal.inset,
                               shape: BoxShape.circle,
-                              border: Border.all(
-                                color: sel ? pal.accent : pal.borderSubtle,
-                                width: sel ? 2.5 : 1,
-                              ),
+                              border: Border.all(color: pal.borderSubtle),
                             ),
-                            child: c == 0
-                                ? Icon(Icons.auto_awesome_rounded,
-                                    size: 15, color: pal.muted)
-                                : null,
+                            child: Icon(Icons.colorize, size: 15, color: pal.onBg),
                           ),
-                        );
-                      }).toList(),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                   ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Тема как в системе',
+                        style: TextStyle(color: pal.onBg)),
+                    subtitle: Text('Светлая днём, тёмная ночью',
+                        style: TextStyle(fontSize: 12, color: pal.muted)),
+                    value: s.followSystemTheme,
+                    onChanged: (v) =>
+                        onUpdateTheme(s.copyWith(followSystemTheme: v)),
+                  ),
+                  const SizedBox(height: 8),
                   _label(pal, 'Размер текста'),
                   const SizedBox(height: 8),
                   PillSelector<TextSizeOption>(
@@ -361,6 +388,42 @@ class ThemesScreen extends StatelessWidget {
         height: 10,
         decoration: BoxDecoration(color: c, shape: BoxShape.circle),
       );
+
+  Future<void> _pickCustomAccent(BuildContext context, ThemeSettings s) async {
+    final cur = s.accentOverride != 0 ? Color(s.accentOverride) : const Color(0xFF7C5CFF);
+    final ctrl = TextEditingController(
+      text: cur.toARGB32().toRadixString(16).substring(2).toUpperCase(),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Свой акцентный цвет (HEX)'),
+        content: TextField(
+          controller: ctrl,
+          maxLength: 6,
+          decoration: const InputDecoration(
+            prefixText: '#',
+            hintText: 'DA6EFF',
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () {
+              final hex = ctrl.text.replaceAll('#', '').trim();
+              final val = int.tryParse('FF$hex', radix: 16);
+              if (val != null) {
+                onUpdateTheme(s.copyWith(accentOverride: val));
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Применить'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _label(ThemePalette pal, String text) => Text(
         text,
