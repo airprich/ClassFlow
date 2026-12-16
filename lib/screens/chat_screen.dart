@@ -4,6 +4,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/classflow_models.dart';
 import '../services/gemini_service.dart';
+import '../theme/palettes.dart';
 import '../utils/theme_helper.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -153,7 +154,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ClassFlowPalette.fromSettings(widget.settings);
+    final p = activePalette(widget.settings);
     final hasKey = GeminiService.resolveApiKey(widget.settings).isNotEmpty;
 
     return Column(
@@ -161,12 +162,12 @@ class _ChatScreenState extends State<ChatScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: p.surface,
-            border: Border(bottom: BorderSide(color: p.border)),
+            color: p.surfaceSolid.withValues(alpha: 0.85),
+            border: Border(bottom: BorderSide(color: p.borderSubtle)),
           ),
           child: Row(
             children: [
-              Icon(Icons.auto_awesome, size: 18, color: p.accent),
+              Icon(Icons.auto_awesome, size: 18, color: p.readableAccent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -175,7 +176,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: p.textSecondary),
+                      color: p.muted),
                 ),
               ),
               if (widget.messages.isNotEmpty)
@@ -183,12 +184,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: () => widget.onUpdateMessages([]),
                   tooltip: 'Очистить чат',
                   icon: Icon(Icons.delete_outline,
-                      size: 19, color: p.textSecondary),
+                      size: 19, color: p.muted),
                 ),
               IconButton(
                 onPressed: widget.onOpenSettings,
                 tooltip: 'Настройки ИИ',
-                icon: Icon(Icons.tune, size: 19, color: p.textSecondary),
+                icon: Icon(Icons.tune, size: 19, color: p.muted),
               ),
             ],
           ),
@@ -197,15 +198,15 @@ class _ChatScreenState extends State<ChatScreen> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            color: p.accent.withOpacity(0.14),
+            color: p.accent.withValues(alpha: 0.14),
             child: Row(
               children: [
-                Icon(Icons.key, size: 18, color: p.accent),
+                Icon(Icons.key, size: 18, color: p.readableAccent),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Для работы чата укажите Gemini API-ключ в настройках.',
-                    style: TextStyle(fontSize: 12.5, color: p.textPrimary),
+                    style: TextStyle(fontSize: 12.5, color: p.onBg),
                   ),
                 ),
                 TextButton(
@@ -239,7 +240,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             const SizedBox(width: 10),
                             Text('ClassFlow ИИ думает...',
                                 style: TextStyle(
-                                    fontSize: 13, color: p.textSecondary)),
+                                    fontSize: 13, color: p.muted)),
                           ],
                         ),
                       );
@@ -251,7 +252,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_attachment != null)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            color: p.surfaceElevated,
+            color: p.inset,
             child: Row(
               children: [
                 ClipRRect(
@@ -266,7 +267,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('Изображение прикреплено',
-                      style: TextStyle(fontSize: 12.5, color: p.textPrimary)),
+                      style: TextStyle(fontSize: 12.5, color: p.onBg)),
                 ),
                 IconButton(
                   onPressed: () => setState(() => _attachment = null),
@@ -278,15 +279,15 @@ class _ChatScreenState extends State<ChatScreen> {
         Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           decoration: BoxDecoration(
-            color: p.surface,
-            border: Border(top: BorderSide(color: p.border)),
+            color: p.surfaceSolid.withValues(alpha: 0.92),
+            border: Border(top: BorderSide(color: p.borderSubtle)),
           ),
           child: Row(
             children: [
               IconButton(
                 onPressed: _pickImage,
                 tooltip: 'Прикрепить фото',
-                icon: Icon(Icons.image_outlined, color: p.textSecondary),
+                icon: Icon(Icons.image_outlined, color: p.muted),
               ),
               Expanded(
                 child: TextField(
@@ -298,7 +299,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   decoration: InputDecoration(
                     hintText: 'Спросите про задачу или тему...',
                     filled: true,
-                    fillColor: p.surfaceElevated,
+                    fillColor: p.inset,
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     border: OutlineInputBorder(
@@ -320,12 +321,12 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildEmptyState(ClassFlowPalette p) {
+  Widget _buildEmptyState(ThemePalette p) {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 16),
-        Icon(Icons.auto_awesome, size: 42, color: p.accent),
+        Icon(Icons.auto_awesome, size: 42, color: p.readableAccent),
         const SizedBox(height: 12),
         Text(
           'Привет! Я репетитор ClassFlow',
@@ -333,14 +334,14 @@ class _ChatScreenState extends State<ChatScreen> {
           style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w700,
-            color: p.textPrimary,
+            color: p.onBg,
           ),
         ),
         const SizedBox(height: 6),
         Text(
           'Пришлите условие задачи, текст или фото из тетради — разберёмся по шагам.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13.5, color: p.textSecondary),
+          style: TextStyle(fontSize: 13.5, color: p.muted),
         ),
         const SizedBox(height: 20),
         Wrap(
@@ -360,7 +361,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildMessageBubble(ClassFlowPalette p, ChatMessage msg) {
+  Widget _buildMessageBubble(ThemePalette p, ChatMessage msg) {
     final isUser = msg.role == ChatRole.user;
     final isError = msg.role == ChatRole.error;
     return Align(
@@ -375,13 +376,13 @@ class _ChatScreenState extends State<ChatScreen> {
           color: isUser
               ? p.accent
               : isError
-                  ? const Color(0xFFEF4444).withOpacity(0.15)
-                  : p.surface,
+                  ? const Color(0xFFEF4444).withValues(alpha: 0.15)
+                  : p.surface.withValues(alpha: widget.settings.themeSettings.cardAlpha),
           borderRadius: BorderRadius.circular(14),
           border: isUser
               ? null
               : Border.all(
-                  color: isError ? const Color(0xFFEF4444) : p.border),
+                  color: isError ? const Color(0xFFEF4444) : p.borderSubtle),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -412,11 +413,11 @@ class _ChatScreenState extends State<ChatScreen> {
                 data: msg.text,
                 selectable: true,
                 styleSheet: MarkdownStyleSheet(
-                  p: TextStyle(color: p.textPrimary, fontSize: 14, height: 1.45),
+                  p: TextStyle(color: p.onBg, fontSize: 14, height: 1.45),
                   code: TextStyle(
                     fontFamily: 'monospace',
-                    backgroundColor: p.surfaceElevated,
-                    color: p.accent,
+                    backgroundColor: p.inset,
+                    color: p.readableAccent,
                   ),
                 ),
               ),

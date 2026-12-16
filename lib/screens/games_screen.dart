@@ -4,7 +4,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/classflow_models.dart';
 import '../services/storage_service.dart';
+import '../theme/palettes.dart';
 import '../utils/theme_helper.dart';
+import '../widgets/glass_card.dart';
+import '../widgets/pill_selector.dart';
 
 class GamesScreen extends StatefulWidget {
   final AppSettings settings;
@@ -25,7 +28,8 @@ class _GamesScreenState extends State<GamesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ClassFlowPalette.fromSettings(widget.settings);
+    final p = activePalette(widget.settings);
+    final ts = widget.settings.themeSettings;
     return Column(
       children: [
         Padding(
@@ -38,34 +42,32 @@ class _GamesScreenState extends State<GamesScreen> {
                   children: [
                     Text(
                       'Игры на перемене',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: p.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        color: p.onBg,
                       ),
                     ),
                     Text(
-                      'Офлайн · Рекорды сохраняются автоматически',
-                      style: TextStyle(fontSize: 12, color: p.textSecondary),
+                      'Офлайн · Рекорды сохраняются',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: p.muted),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: p.border),
-                ),
-                child: Row(
-                  children: [
-                    _tabChip(p, '2048', _activeGame == 0,
-                        () => setState(() => _activeGame = 0)),
-                    const SizedBox(width: 4),
-                    _tabChip(p, 'Сапёр', _activeGame == 1,
-                        () => setState(() => _activeGame = 1)),
-                  ],
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 136,
+                child: PillSelector<int>(
+                  items: const [(0, '2048'), (1, 'Сапёр')],
+                  selected: _activeGame,
+                  settings: ts,
+                  palette: p,
+                  onSelect: (v) => setState(() => _activeGame = v),
                 ),
               ),
             ],
@@ -78,28 +80,6 @@ class _GamesScreenState extends State<GamesScreen> {
                   settings: widget.settings, storage: widget.storage),
         ),
       ],
-    );
-  }
-
-  Widget _tabChip(
-      ClassFlowPalette p, String label, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? p.accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: active ? p.accentFg : p.textSecondary,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -303,10 +283,10 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
     _saveState();
   }
 
-  Color _tileColor(int val, ClassFlowPalette p) {
+  Color _tileColor(int val, ThemePalette p) {
     switch (val) {
       case 0:
-        return p.surfaceElevated;
+        return p.inset;
       case 2:
         return const Color(0xFF2B2B3B);
       case 4:
@@ -334,14 +314,14 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ClassFlowPalette.fromSettings(widget.settings);
+    final p = activePalette(widget.settings);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         Row(
           children: [
             _scoreBox(p, 'Счёт', '$_score'),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _scoreBox(p, 'Рекорд', '$_best'),
             const Spacer(),
             IconButton.outlined(
@@ -349,7 +329,7 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
               tooltip: 'Отменить ход',
               icon: const Icon(Icons.undo),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             FilledButton.icon(
               onPressed: _newGame,
               icon: const Icon(Icons.refresh, size: 18),
@@ -379,9 +359,9 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
                 child: Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: p.surface,
+                    color: p.surface.withValues(alpha: widget.settings.themeSettings.cardAlpha),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: p.border),
+                    border: Border.all(color: p.borderSubtle),
                   ),
                   child: Stack(
                     children: [
@@ -442,7 +422,7 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
         Text(
           'Свайпайте по полю или используйте кнопки ниже',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: p.textSecondary),
+          style: TextStyle(fontSize: 12, color: p.muted),
         ),
         const SizedBox(height: 8),
         Row(
@@ -467,22 +447,22 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
     );
   }
 
-  Widget _scoreBox(ClassFlowPalette p, String label, String value) {
+  Widget _scoreBox(ThemePalette p, String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: p.surface,
+        color: p.surface.withValues(alpha: widget.settings.themeSettings.cardAlpha),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.border),
+        border: Border.all(color: p.borderSubtle),
       ),
       child: Column(
         children: [
-          Text(label, style: TextStyle(fontSize: 11, color: p.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 11, color: p.muted)),
           Text(value,
               style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: p.textPrimary)),
+                  color: p.onBg)),
         ],
       ),
     );
@@ -492,7 +472,7 @@ class _Game2048WidgetState extends State<_Game2048Widget> {
       String title, String sub, String btnLabel, VoidCallback onAction) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.72),
+        color: Colors.black.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(12),
       ),
       alignment: Alignment.center,
@@ -678,7 +658,8 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ClassFlowPalette.fromSettings(widget.settings);
+    final p = activePalette(widget.settings);
+    final ts = widget.settings.themeSettings;
     var flags = 0;
     for (final row in _board) {
       for (final c in row) {
@@ -689,38 +670,33 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            SegmentedButton<MinesweeperDifficulty>(
-              segments: const [
-                ButtonSegment(
-                    value: MinesweeperDifficulty.easy, label: Text('9×9')),
-                ButtonSegment(
-                    value: MinesweeperDifficulty.medium, label: Text('12×12')),
-              ],
-              selected: {_diff},
-              onSelectionChanged: (val) {
-                _diff = val.first;
-                _resetGame();
-              },
+            SizedBox(
+              width: 132,
+              child: PillSelector<MinesweeperDifficulty>(
+                items: const [
+                  (MinesweeperDifficulty.easy, '9×9'),
+                  (MinesweeperDifficulty.medium, '12×12'),
+                ],
+                selected: _diff,
+                settings: ts,
+                palette: p,
+                onSelect: (val) {
+                  _diff = val;
+                  _resetGame();
+                },
+              ),
             ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FilterChip(
-                  selected: _flagMode,
-                  label: Text(_flagMode ? 'Флаг 🚩' : 'Копать'),
-                  onSelected: (v) => setState(() => _flagMode = v),
-                ),
-                const SizedBox(width: 6),
-                IconButton.filled(
-                    onPressed: _resetGame, icon: const Icon(Icons.refresh)),
-              ],
+            const Spacer(),
+            FilterChip(
+              selected: _flagMode,
+              label: Text(_flagMode ? 'Флаг 🚩' : 'Копать'),
+              onSelected: (v) => setState(() => _flagMode = v),
             ),
+            const SizedBox(width: 6),
+            IconButton.filled(
+                onPressed: _resetGame, icon: const Icon(Icons.refresh)),
           ],
         ),
         const SizedBox(height: 8),
@@ -728,11 +704,12 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('Мины: ${_minesCount - flags}',
-                style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600)),
+                style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
             Text('Время: $_elapsedSec с',
-                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                style: TextStyle(color: p.onBg, fontWeight: FontWeight.w600)),
             Text('Рекорд: ${_bestSec != null ? '$_bestSec с' : '—'}',
-                style: TextStyle(color: p.accent, fontWeight: FontWeight.w600)),
+                style: TextStyle(
+                    color: p.readableAccent, fontWeight: FontWeight.w600)),
           ],
         ),
         const SizedBox(height: 12),
@@ -762,10 +739,10 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
                         color: cell.isOpen
                             ? (cell.isMine
                                 ? const Color(0xFFEF4444)
-                                : p.surface)
-                            : p.surfaceElevated,
+                                : p.surfaceSolid)
+                            : p.inset,
                         borderRadius: BorderRadius.circular(5),
-                        border: Border.all(color: p.border),
+                        border: Border.all(color: p.borderSubtle),
                       ),
                       child: cell.isOpen
                           ? (cell.isMine
@@ -792,23 +769,25 @@ class _GameMinesweeperWidgetState extends State<_GameMinesweeperWidget> {
         ),
         if (_won || _lost) ...[
           const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
+          GlassCard(
+            settings: ts,
+            palette: p,
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
                     _won
                         ? 'Победа за $_elapsedSec с!'
                         : 'Бум! Вы наткнулись на мину.',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700, color: p.textPrimary),
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, color: p.onBg),
                   ),
-                  FilledButton(
-                      onPressed: _resetGame, child: const Text('Ещё раз')),
-                ],
-              ),
+                ),
+                FilledButton(
+                    onPressed: _resetGame, child: const Text('Ещё раз')),
+              ],
             ),
           ),
         ],

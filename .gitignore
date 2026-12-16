@@ -6,7 +6,9 @@ build/
 *.iml
 .idea/
 .vscode/
-android/
+android/local.properties
+android/.gradle/
+android/app/build/
 ios/
 web/
 windows/

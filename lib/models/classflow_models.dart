@@ -1,24 +1,13 @@
 import 'dart:convert';
+import 'theme_settings.dart';
 
-enum TabId { home, chat, schedule, games, tools, settings }
+enum TabId { home, chat, schedule, games, tools }
 
 enum WeekdayKey { mon, tue, wed, thu, fri, sat }
 
-enum ThemeModeOption { dark, amoled, light }
-
-enum FontChoice { sans, mono, rounded }
-
 enum TextSizeOption { small, normal, large }
 
-enum RadiusStyle { sharp, medium, round }
-
-enum BossContentType { history, physics, english, custom }
-
-enum CardDensity { compact, normal, spacious }
-
 enum ClockFormat { h24, h12 }
-
-enum SettingsSectionId { appearance, home, bells, ai, boss, profile }
 
 enum MinesweeperDifficulty { easy, medium }
 
@@ -37,62 +26,11 @@ extension FormulaSubjectExt on FormulaSubject {
   }
 }
 
-class HomeBlocksConfig {
-  final bool clock;
-  final bool countdown;
-  final bool lessons;
-  final bool homework;
-
-  const HomeBlocksConfig({
-    this.clock = true,
-    this.countdown = true,
-    this.lessons = true,
-    this.homework = true,
-  });
-
-  HomeBlocksConfig copyWith({
-    bool? clock,
-    bool? countdown,
-    bool? lessons,
-    bool? homework,
-  }) {
-    return HomeBlocksConfig(
-      clock: clock ?? this.clock,
-      countdown: countdown ?? this.countdown,
-      lessons: lessons ?? this.lessons,
-      homework: homework ?? this.homework,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'clock': clock,
-        'countdown': countdown,
-        'lessons': lessons,
-        'homework': homework,
-      };
-
-  factory HomeBlocksConfig.fromJson(Map<String, dynamic>? json) {
-    if (json == null) return const HomeBlocksConfig();
-    return HomeBlocksConfig(
-      clock: json['clock'] as bool? ?? true,
-      countdown: json['countdown'] as bool? ?? true,
-      lessons: json['lessons'] as bool? ?? true,
-      homework: json['homework'] as bool? ?? true,
-    );
-  }
-}
-
 class AppSettings {
-  final CardDensity cardDensity;
-  final ThemeModeOption theme;
-  final String accentColor;
-  final FontChoice fontChoice;
+  final ThemeSettings themeSettings;
   final TextSizeOption textSize;
-  final RadiusStyle radiusStyle;
-  final bool animationsEnabled;
   final bool highContrast;
 
-  final HomeBlocksConfig homeBlocks;
   final bool showClockSeconds;
   final ClockFormat clockFormat;
 
@@ -109,26 +47,14 @@ class AppSettings {
   final int longBreakDurationMin;
   final int longBreakAfterLesson;
   final int lessonsPerDay;
-  final int notifyBeforeBellMin;
-  final double soundVolume;
-
-  final BossContentType bossContent;
-  final String bossCustomTitle;
-  final String bossCustomText;
 
   final String appTitle;
   final String nickname;
 
   const AppSettings({
-    this.cardDensity = CardDensity.normal,
-    this.theme = ThemeModeOption.dark,
-    this.accentColor = '#DA6EFF',
-    this.fontChoice = FontChoice.sans,
+    this.themeSettings = const ThemeSettings(),
     this.textSize = TextSizeOption.normal,
-    this.radiusStyle = RadiusStyle.medium,
-    this.animationsEnabled = true,
     this.highContrast = false,
-    this.homeBlocks = const HomeBlocksConfig(),
     this.showClockSeconds = true,
     this.clockFormat = ClockFormat.h24,
     this.geminiApiKey = '',
@@ -144,26 +70,14 @@ class AppSettings {
     this.longBreakDurationMin = 20,
     this.longBreakAfterLesson = 3,
     this.lessonsPerDay = 7,
-    this.notifyBeforeBellMin = 0,
-    this.soundVolume = 0.7,
-    this.bossContent = BossContentType.history,
-    this.bossCustomTitle = 'Конспект лекции по предмету',
-    this.bossCustomText =
-        'Основные тезисы и определения для подготовки к контрольной работе.\n\n1. Базовые понятия и терминология рассматриваемой темы формируют основу для дальнейшего анализа.\n2. При решении практических заданий необходимо последовательно проверять исходные данные и единицы измерения.',
     this.appTitle = 'ClassFlow',
     this.nickname = '',
   });
 
   AppSettings copyWith({
-    CardDensity? cardDensity,
-    ThemeModeOption? theme,
-    String? accentColor,
-    FontChoice? fontChoice,
+    ThemeSettings? themeSettings,
     TextSizeOption? textSize,
-    RadiusStyle? radiusStyle,
-    bool? animationsEnabled,
     bool? highContrast,
-    HomeBlocksConfig? homeBlocks,
     bool? showClockSeconds,
     ClockFormat? clockFormat,
     String? geminiApiKey,
@@ -178,24 +92,13 @@ class AppSettings {
     int? longBreakDurationMin,
     int? longBreakAfterLesson,
     int? lessonsPerDay,
-    int? notifyBeforeBellMin,
-    double? soundVolume,
-    BossContentType? bossContent,
-    String? bossCustomTitle,
-    String? bossCustomText,
     String? appTitle,
     String? nickname,
   }) {
     return AppSettings(
-      cardDensity: cardDensity ?? this.cardDensity,
-      theme: theme ?? this.theme,
-      accentColor: accentColor ?? this.accentColor,
-      fontChoice: fontChoice ?? this.fontChoice,
+      themeSettings: themeSettings ?? this.themeSettings,
       textSize: textSize ?? this.textSize,
-      radiusStyle: radiusStyle ?? this.radiusStyle,
-      animationsEnabled: animationsEnabled ?? this.animationsEnabled,
       highContrast: highContrast ?? this.highContrast,
-      homeBlocks: homeBlocks ?? this.homeBlocks,
       showClockSeconds: showClockSeconds ?? this.showClockSeconds,
       clockFormat: clockFormat ?? this.clockFormat,
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
@@ -210,26 +113,15 @@ class AppSettings {
       longBreakDurationMin: longBreakDurationMin ?? this.longBreakDurationMin,
       longBreakAfterLesson: longBreakAfterLesson ?? this.longBreakAfterLesson,
       lessonsPerDay: lessonsPerDay ?? this.lessonsPerDay,
-      notifyBeforeBellMin: notifyBeforeBellMin ?? this.notifyBeforeBellMin,
-      soundVolume: soundVolume ?? this.soundVolume,
-      bossContent: bossContent ?? this.bossContent,
-      bossCustomTitle: bossCustomTitle ?? this.bossCustomTitle,
-      bossCustomText: bossCustomText ?? this.bossCustomText,
       appTitle: appTitle ?? this.appTitle,
       nickname: nickname ?? this.nickname,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'cardDensity': cardDensity.name,
-        'theme': theme.name,
-        'accentColor': accentColor,
-        'fontChoice': fontChoice.name,
+        'themeSettings': themeSettings.toJson(),
         'textSize': textSize.name,
-        'radiusStyle': radiusStyle.name,
-        'animationsEnabled': animationsEnabled,
         'highContrast': highContrast,
-        'homeBlocks': homeBlocks.toJson(),
         'showClockSeconds': showClockSeconds,
         'clockFormat': clockFormat.name,
         'geminiApiKey': geminiApiKey,
@@ -244,15 +136,11 @@ class AppSettings {
         'longBreakDurationMin': longBreakDurationMin,
         'longBreakAfterLesson': longBreakAfterLesson,
         'lessonsPerDay': lessonsPerDay,
-        'notifyBeforeBellMin': notifyBeforeBellMin,
-        'soundVolume': soundVolume,
-        'bossContent': bossContent.name,
-        'bossCustomTitle': bossCustomTitle,
-        'bossCustomText': bossCustomText,
         'appTitle': appTitle,
         'nickname': nickname,
       };
 
+  /// Safely deserializes both current and legacy settings JSON without crashing.
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     const defaults = AppSettings();
     T parseEnum<T extends Enum>(List<T> values, String? name, T fallback) {
@@ -263,35 +151,63 @@ class AppSettings {
       return fallback;
     }
 
+    ThemeSettings ts = ThemeSettings.fromJson(
+      json['themeSettings'] is Map<String, dynamic>
+          ? json['themeSettings'] as Map<String, dynamic>
+          : null,
+    );
+    // Migrate legacy 'theme' field ('dark'|'amoled'|'light') if themeSettings wasn't saved yet.
+    if (json['themeSettings'] == null && json['theme'] is String) {
+      final legacyTheme = json['theme'] as String;
+      if (legacyTheme == 'light') {
+        ts = ts.copyWith(themeId: 'minimal');
+      } else {
+        ts = ts.copyWith(themeId: 'midnight');
+      }
+    }
+
     return AppSettings(
-      cardDensity: parseEnum(CardDensity.values, json['cardDensity'] as String?, defaults.cardDensity),
-      theme: parseEnum(ThemeModeOption.values, json['theme'] as String?, defaults.theme),
-      accentColor: (json['accentColor'] as String?) ?? defaults.accentColor,
-      fontChoice: parseEnum(FontChoice.values, json['fontChoice'] as String?, defaults.fontChoice),
-      textSize: parseEnum(TextSizeOption.values, json['textSize'] as String?, defaults.textSize),
-      radiusStyle: parseEnum(RadiusStyle.values, json['radiusStyle'] as String?, defaults.radiusStyle),
-      animationsEnabled: json['animationsEnabled'] as bool? ?? defaults.animationsEnabled,
+      themeSettings: ts,
+      textSize: parseEnum(
+        TextSizeOption.values,
+        json['textSize'] as String?,
+        defaults.textSize,
+      ),
       highContrast: json['highContrast'] as bool? ?? defaults.highContrast,
-      homeBlocks: HomeBlocksConfig.fromJson(json['homeBlocks'] as Map<String, dynamic>?),
-      showClockSeconds: json['showClockSeconds'] as bool? ?? defaults.showClockSeconds,
-      clockFormat: parseEnum(ClockFormat.values, json['clockFormat'] as String?, defaults.clockFormat),
+      showClockSeconds:
+          json['showClockSeconds'] as bool? ?? defaults.showClockSeconds,
+      clockFormat: parseEnum(
+        ClockFormat.values,
+        json['clockFormat'] as String?,
+        defaults.clockFormat,
+      ),
       geminiApiKey: (json['geminiApiKey'] as String?) ?? defaults.geminiApiKey,
       aiModel: (json['aiModel'] as String?) ?? defaults.aiModel,
-      aiSystemPrompt: (json['aiSystemPrompt'] as String?) ?? defaults.aiSystemPrompt,
-      aiTemperature: (json['aiTemperature'] as num?)?.toDouble() ?? defaults.aiTemperature,
-      aiAddressStyle: (json['aiAddressStyle'] as String?) ?? defaults.aiAddressStyle,
-      aiResponseLength: (json['aiResponseLength'] as String?) ?? defaults.aiResponseLength,
-      bellStartTime: (json['bellStartTime'] as String?) ?? defaults.bellStartTime,
-      lessonDurationMin: (json['lessonDurationMin'] as num?)?.toInt() ?? defaults.lessonDurationMin,
-      breakDurationMin: (json['breakDurationMin'] as num?)?.toInt() ?? defaults.breakDurationMin,
-      longBreakDurationMin: (json['longBreakDurationMin'] as num?)?.toInt() ?? defaults.longBreakDurationMin,
-      longBreakAfterLesson: (json['longBreakAfterLesson'] as num?)?.toInt() ?? defaults.longBreakAfterLesson,
-      lessonsPerDay: (json['lessonsPerDay'] as num?)?.toInt() ?? defaults.lessonsPerDay,
-      notifyBeforeBellMin: ((json['notifyBeforeBellMin'] as num?)?.toInt() ?? defaults.notifyBeforeBellMin).clamp(0, 15),
-      soundVolume: ((json['soundVolume'] as num?)?.toDouble() ?? defaults.soundVolume).clamp(0.0, 1.0),
-      bossContent: parseEnum(BossContentType.values, json['bossContent'] as String?, defaults.bossContent),
-      bossCustomTitle: (json['bossCustomTitle'] as String?) ?? defaults.bossCustomTitle,
-      bossCustomText: (json['bossCustomText'] as String?) ?? defaults.bossCustomText,
+      aiSystemPrompt:
+          (json['aiSystemPrompt'] as String?) ?? defaults.aiSystemPrompt,
+      aiTemperature:
+          (json['aiTemperature'] as num?)?.toDouble() ?? defaults.aiTemperature,
+      aiAddressStyle:
+          (json['aiAddressStyle'] as String?) ?? defaults.aiAddressStyle,
+      aiResponseLength:
+          (json['aiResponseLength'] as String?) ?? defaults.aiResponseLength,
+      bellStartTime:
+          (json['bellStartTime'] as String?) ?? defaults.bellStartTime,
+      lessonDurationMin: ((json['lessonDurationMin'] as num?)?.toInt() ??
+              defaults.lessonDurationMin)
+          .clamp(15, 90),
+      breakDurationMin: ((json['breakDurationMin'] as num?)?.toInt() ??
+              defaults.breakDurationMin)
+          .clamp(5, 60),
+      longBreakDurationMin: ((json['longBreakDurationMin'] as num?)?.toInt() ??
+              defaults.longBreakDurationMin)
+          .clamp(5, 60),
+      longBreakAfterLesson: ((json['longBreakAfterLesson'] as num?)?.toInt() ??
+              defaults.longBreakAfterLesson)
+          .clamp(1, 12),
+      lessonsPerDay:
+          ((json['lessonsPerDay'] as num?)?.toInt() ?? defaults.lessonsPerDay)
+              .clamp(1, 12),
       appTitle: (json['appTitle'] as String?) ?? defaults.appTitle,
       nickname: (json['nickname'] as String?) ?? defaults.nickname,
     );
@@ -302,7 +218,7 @@ class AppSettings {
 
 class ChatImageAttachment {
   final String mimeType;
-  final String data; // base64
+  final String data;
 
   const ChatImageAttachment({required this.mimeType, required this.data});
 

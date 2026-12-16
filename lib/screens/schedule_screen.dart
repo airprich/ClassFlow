@@ -3,6 +3,7 @@ import '../data/default_data.dart';
 import '../models/classflow_models.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
+import '../widgets/glass_card.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AppSettings settings;
@@ -242,8 +243,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ClassFlowPalette.fromSettings(widget.settings);
-    final pad = cardPaddingFromSettings(widget.settings);
+    final p = activePalette(widget.settings);
+    final ts = widget.settings.themeSettings;
+    const pad = kCardPadding;
     final live =
         computeLiveScheduleStatus(widget.now, widget.schedule, widget.bells);
     final dayLessons = List<LessonItem>.from(widget.schedule[_selectedDay] ?? [])
@@ -252,37 +254,42 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(pad),
-            child: Row(
-              children: [
-                Icon(Icons.schedule, color: p.accent, size: 22),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        live.statusLine,
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: p.textPrimary),
-                      ),
-                      Text(
-                        live.detailLine,
-                        style: TextStyle(fontSize: 12, color: p.textSecondary),
-                      ),
-                    ],
-                  ),
+        GlassCard(
+          settings: ts,
+          palette: p,
+          padding: const EdgeInsets.all(pad),
+          child: Row(
+            children: [
+              Icon(Icons.schedule, color: p.readableAccent, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      live.statusLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: p.onBg),
+                    ),
+                    Text(
+                      live.detailLine,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: p.muted),
+                    ),
+                  ],
                 ),
-                OutlinedButton(
-                  onPressed: _openBellsDialog,
-                  child: const Text('Звонки'),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _openBellsDialog,
+                child: const Text('Звонки'),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -293,22 +300,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(ts.radiusValue(10)),
                   onTap: () => setState(() => _selectedDay = wd.key),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: selected ? p.accent : p.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: selected ? p.accent : p.border),
+                      color: selected ? p.accent : p.inset,
+                      borderRadius: BorderRadius.circular(ts.radiusValue(10)),
+                      border: Border.all(
+                          color: selected ? p.accent : p.borderSubtle),
                     ),
                     child: Text(
                       wd.short,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: selected ? p.accentFg : p.textPrimary,
+                        color: selected ? p.accentFg : p.onBg,
                       ),
                     ),
                   ),
@@ -321,12 +329,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              kWeekdays.firstWhere((w) => w.key == _selectedDay).full,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: p.textPrimary,
+            Expanded(
+              child: Text(
+                kWeekdays.firstWhere((w) => w.key == _selectedDay).full,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: p.onBg,
+                ),
               ),
             ),
             FilledButton.icon(
@@ -338,118 +350,121 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
         const SizedBox(height: 8),
         if (dayLessons.isEmpty)
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(pad),
-              child: Text(
-                'На этот день уроков нет. Нажмите «+ Урок», чтобы добавить.',
-                style: TextStyle(color: p.textSecondary),
-              ),
+          GlassCard(
+            settings: ts,
+            palette: p,
+            padding: const EdgeInsets.all(pad),
+            child: Text(
+              'На этот день уроков нет. Нажмите «+ Урок», чтобы добавить.',
+              style: TextStyle(color: p.muted),
             ),
           )
         else
           ...dayLessons.map((lesson) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                child: Padding(
-                  padding: EdgeInsets.all(pad),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 28,
-                            height: 28,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: p.accent.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${lesson.number}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: p.accent,
-                              ),
-                            ),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: GlassCard(
+                settings: ts,
+                palette: p,
+                padding: const EdgeInsets.all(pad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: p.accent.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  lesson.subject,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  '${formatHHMMDisplay(lesson.startTime, widget.settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, widget.settings.clockFormat)}${lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
-                                  style: TextStyle(
-                                      fontSize: 12, color: p.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => _openLessonDialog(existing: lesson),
-                            icon: Icon(Icons.edit_outlined,
-                                size: 19, color: p.textSecondary),
-                          ),
-                          IconButton(
-                            onPressed: () => _deleteLesson(lesson.id),
-                            icon: Icon(Icons.delete_outline,
-                                size: 19, color: p.textSecondary),
-                          ),
-                        ],
-                      ),
-                      if (lesson.homework.trim().isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        InkWell(
-                          onTap: () => _toggleDone(lesson.id),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: p.surfaceElevated,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  lesson.done
-                                      ? Icons.check_circle
-                                      : Icons.radio_button_unchecked,
-                                  size: 18,
-                                  color:
-                                      lesson.done ? p.accent : p.textSecondary,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    lesson.homework,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: p.textPrimary,
-                                      decoration: lesson.done
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          child: Text(
+                            '${lesson.number}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: p.readableAccent,
                             ),
                           ),
                         ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                lesson.subject,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.onBg,
+                                ),
+                              ),
+                              Text(
+                                '${formatHHMMDisplay(lesson.startTime, widget.settings.clockFormat)} – ${formatHHMMDisplay(lesson.endTime, widget.settings.clockFormat)}${lesson.room.isNotEmpty ? ' · ${lesson.room}' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: p.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => _openLessonDialog(existing: lesson),
+                          icon: Icon(Icons.edit_outlined,
+                              size: 19, color: p.muted),
+                        ),
+                        IconButton(
+                          onPressed: () => _deleteLesson(lesson.id),
+                          icon: Icon(Icons.delete_outline,
+                              size: 19, color: p.muted),
+                        ),
                       ],
+                    ),
+                    if (lesson.homework.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      InkWell(
+                        onTap: () => _toggleDone(lesson.id),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: p.inset,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                lesson.done
+                                    ? Icons.check_circle
+                                    : Icons.radio_button_unchecked,
+                                size: 18,
+                                color:
+                                    lesson.done ? p.readableAccent : p.muted,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  lesson.homework,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: p.onBg,
+                                    decoration: lesson.done
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             );

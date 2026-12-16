@@ -4,7 +4,10 @@ import 'package:flutter/services.dart';
 import '../data/formulas_data.dart';
 import '../data/tables_data.dart';
 import '../models/classflow_models.dart';
+import '../theme/palettes.dart';
 import '../utils/theme_helper.dart';
+import '../widgets/glass_card.dart';
+import '../widgets/pill_selector.dart';
 
 class ToolsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -55,19 +58,22 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ClassFlowPalette.fromSettings(widget.settings);
+    final p = activePalette(widget.settings);
+    final ts = widget.settings.themeSettings;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              _sectionBtn(p, 'Решатель', 0),
-              const SizedBox(width: 6),
-              _sectionBtn(p, 'Формулы', 1),
-              const SizedBox(width: 6),
-              _sectionBtn(p, 'Избранное (${widget.favoriteIds.length})', 2),
+          child: PillSelector<int>(
+            items: [
+              (0, 'Решатель'),
+              (1, 'Формулы'),
+              (2, 'Избранное (${widget.favoriteIds.length})'),
             ],
+            selected: _section,
+            settings: ts,
+            palette: p,
+            onSelect: (idx) => setState(() => _section = idx),
           ),
         ),
         Expanded(
@@ -79,34 +85,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
     );
   }
 
-  Widget _sectionBtn(ClassFlowPalette p, String title, int idx) {
-    final active = _section == idx;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _section = idx),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? p.accent : p.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: active ? p.accent : p.border),
-          ),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: active ? p.accentFg : p.textPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSolver(ClassFlowPalette p) {
-    final pad = cardPaddingFromSettings(widget.settings);
+  Widget _buildSolver(ThemePalette p) {
+    const pad = kCardPadding;
     final modes = [
       'Квадратное',
       'Линейное',
@@ -135,17 +115,17 @@ class _ToolsScreenState extends State<ToolsScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(pad),
-            child: _buildSolverBody(p),
-          ),
+        GlassCard(
+          settings: widget.settings.themeSettings,
+          palette: p,
+          padding: const EdgeInsets.all(pad),
+          child: _buildSolverBody(p),
         ),
       ],
     );
   }
 
-  Widget _buildSolverBody(ClassFlowPalette p) {
+  Widget _buildSolverBody(ThemePalette p) {
     switch (_solverMode) {
       case 0:
         final a = _parse(_aCtrl);
@@ -181,7 +161,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: p.textPrimary)),
+                    color: p.onBg)),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -222,7 +202,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: p.textPrimary)),
+                    color: p.onBg)),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -253,7 +233,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: p.textPrimary)),
+                    color: p.onBg)),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -284,7 +264,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: p.textPrimary)),
+                    color: p.onBg)),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -320,7 +300,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: p.textPrimary)),
+                    color: p.onBg)),
             const SizedBox(height: 10),
             TextField(
               controller: _avgCtrl,
@@ -351,14 +331,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
     );
   }
 
-  Widget _resultBox(ClassFlowPalette p, String text) {
+  Widget _resultBox(ThemePalette p, String text) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: p.surfaceElevated,
+        color: p.inset,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.border),
+        border: Border.all(color: p.borderSubtle),
       ),
       child: SelectableText(
         text,
@@ -366,13 +346,13 @@ class _ToolsScreenState extends State<ToolsScreen> {
           fontFamily: 'monospace',
           fontSize: 14,
           height: 1.5,
-          color: p.textPrimary,
+          color: p.onBg,
         ),
       ),
     );
   }
 
-  Widget _buildFormulas(ClassFlowPalette p, {required bool favoritesOnly}) {
+  Widget _buildFormulas(ThemePalette p, {required bool favoritesOnly}) {
     final q = _search.toLowerCase().replaceAll('ё', 'е').trim();
     final filtered = kFormulas.where((f) {
       if (favoritesOnly && !widget.favoriteIds.contains(f.id)) return false;
@@ -433,7 +413,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 favoritesOnly
                     ? 'В избранном пока нет формул. Нажмите ★ на любой карточке.'
                     : 'Ничего не найдено по запросу.',
-                style: TextStyle(color: p.textSecondary),
+                style: TextStyle(color: p.muted),
               ),
             ),
           )
@@ -443,109 +423,112 @@ class _ToolsScreenState extends State<ToolsScreen> {
             final expanded = _expandedId == f.id;
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
+              child: GlassCard(
+                settings: widget.settings.themeSettings,
+                palette: p,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: p.accent.withOpacity(0.15),
+                              color: p.accent.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               '${f.subject.label} · ${f.topic}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: p.accent),
+                                  color: p.readableAccent),
                             ),
                           ),
-                          const Spacer(),
-                          IconButton(
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: f.plain));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text('Формула скопирована')),
-                              );
-                            },
-                            icon: Icon(Icons.copy,
-                                size: 18, color: p.textSecondary),
-                          ),
-                          IconButton(
-                            onPressed: () => widget.onToggleFavorite(f.id),
-                            icon: Icon(
-                              isFav ? Icons.star : Icons.star_border,
-                              size: 20,
-                              color: isFav ? const Color(0xFFF59E0B) : p.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        f.name,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: p.surfaceElevated,
-                          borderRadius: BorderRadius.circular(10),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: f.plain));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('Формула скопирована')),
+                            );
+                          },
+                          icon: Icon(Icons.copy, size: 18, color: p.muted),
                         ),
-                        child: SelectableText(
-                          f.plain,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: p.accent,
+                        IconButton(
+                          onPressed: () => widget.onToggleFavorite(f.id),
+                          icon: Icon(
+                            isFav ? Icons.star : Icons.star_border,
+                            size: 20,
+                            color: isFav ? const Color(0xFFF59E0B) : p.muted,
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        f.description,
-                        style: TextStyle(fontSize: 13, color: p.textSecondary),
-                      ),
-                      if (expanded) ...[
-                        const Divider(height: 20),
-                        if (f.legend != null)
-                          _infoLine(p, 'Обозначения', f.legend!),
-                        if (f.conditions != null)
-                          _infoLine(p, 'Условия', f.conditions!),
-                        if (f.example != null)
-                          _infoLine(p, 'Пример', f.example!),
-                        if (f.tip != null) _infoLine(p, 'Важно', f.tip!),
-                        const SizedBox(height: 6),
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onAskAI(
-                              'Объясни подробно формулу «${f.name}» (${f.plain}) и приведи ещё один пример задачи.'),
-                          icon: const Icon(Icons.auto_awesome, size: 16),
-                          label: const Text('Спросить ИИ'),
                         ),
                       ],
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () => setState(() =>
-                              _expandedId = expanded ? null : f.id),
-                          child: Text(expanded ? 'Свернуть' : 'Подробнее'),
+                    ),
+                    Text(
+                      f.name,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: p.onBg,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: p.inset,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: SelectableText(
+                        f.plain,
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.readableAccent,
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      f.description,
+                      style: TextStyle(fontSize: 13, color: p.muted),
+                    ),
+                    if (expanded) ...[
+                      const Divider(height: 20),
+                      if (f.legend != null)
+                        _infoLine(p, 'Обозначения', f.legend!),
+                      if (f.conditions != null)
+                        _infoLine(p, 'Условия', f.conditions!),
+                      if (f.example != null)
+                        _infoLine(p, 'Пример', f.example!),
+                      if (f.tip != null) _infoLine(p, 'Важно', f.tip!),
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        onPressed: () => widget.onAskAI(
+                            'Объясни подробно формулу «${f.name}» (${f.plain}) и приведи ещё один пример задачи.'),
+                        icon: const Icon(Icons.auto_awesome, size: 16),
+                        label: const Text('Спросить ИИ'),
+                      ),
                     ],
-                  ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => setState(
+                            () => _expandedId = expanded ? null : f.id),
+                        child: Text(expanded ? 'Свернуть' : 'Подробнее'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -555,9 +538,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
           Text(
             'Справочные таблицы',
             style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: p.textPrimary),
+                fontSize: 16, fontWeight: FontWeight.w700, color: p.onBg),
           ),
           const SizedBox(height: 8),
           ...kReferenceTables.map((tbl) {
@@ -567,9 +548,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 child: ExpansionTile(
                   title: Text(tbl.title,
                       style: TextStyle(
-                          fontWeight: FontWeight.w600, color: p.textPrimary)),
+                          fontWeight: FontWeight.w600, color: p.onBg)),
                   subtitle: Text(tbl.subtitle,
-                      style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                      style: TextStyle(fontSize: 12, color: p.muted)),
                   children: [
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -594,16 +575,17 @@ class _ToolsScreenState extends State<ToolsScreen> {
     );
   }
 
-  Widget _infoLine(ClassFlowPalette p, String label, String text) {
+  Widget _infoLine(ThemePalette p, String label, String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: RichText(
         text: TextSpan(
-          style: TextStyle(fontSize: 12.5, color: p.textPrimary, height: 1.4),
+          style: TextStyle(fontSize: 12.5, color: p.onBg, height: 1.4),
           children: [
             TextSpan(
                 text: '$label: ',
-                style: TextStyle(fontWeight: FontWeight.w700, color: p.accent)),
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: p.readableAccent)),
             TextSpan(text: text),
           ],
         ),

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ClassFlow</string>
+    <string name="widget_2x2_desc">ClassFlow 2×2 — текущий урок и таймер</string>
+    <string name="widget_4x2_desc">ClassFlow 4×2 — урок, таймер и следующий предмет</string>
+    <string name="widget_4x4_desc">ClassFlow 4×4 — таймер и все уроки дня</string>
+    <string name="widget_lock_desc">ClassFlow 2×1 — компактный таймер</string>
+</resources>

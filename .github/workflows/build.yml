@@ -25,19 +25,6 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Android project files
-        run: |
-          flutter create --no-pub --platforms android --org com.classflow --project-name classflow /tmp/cf_tpl
-          cp -r /tmp/cf_tpl/android ./android
-
-      - name: Configure AndroidManifest permissions and label
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
-          fi
-          sed -i 's/android:label="[^"]*"/android:label="ClassFlow"/' "$MANIFEST"
-
       - name: Install dependencies
         run: flutter pub get
 

@@ -1,123 +1,13 @@
 import 'package:flutter/material.dart';
 import '../models/classflow_models.dart';
+import '../theme/palettes.dart';
 
-class ClassFlowPalette {
-  final Color bg;
-  final Color surface;
-  final Color surfaceElevated;
-  final Color border;
-  final Color textPrimary;
-  final Color textSecondary;
-  final Color accent;
-  final Color accentFg;
-  final Brightness brightness;
-
-  const ClassFlowPalette({
-    required this.bg,
-    required this.surface,
-    required this.surfaceElevated,
-    required this.border,
-    required this.textPrimary,
-    required this.textSecondary,
-    required this.accent,
-    required this.accentFg,
-    required this.brightness,
-  });
-
-  static Color parseHex(String hex) {
-    final clean = hex.replaceAll('#', '').trim();
-    if (clean.length == 6) {
-      final val = int.tryParse('FF$clean', radix: 16);
-      if (val != null) return Color(val);
-    }
-    return const Color(0xFFDA6EFF);
-  }
-
-  static Color contrastFg(Color c) {
-    return c.computeLuminance() > 0.38 ? const Color(0xFF09090D) : Colors.white;
-  }
-
-  factory ClassFlowPalette.fromSettings(AppSettings s) {
-    final accent = parseHex(s.accentColor);
-    final accentFg = contrastFg(accent);
-    switch (s.theme) {
-      case ThemeModeOption.light:
-        return ClassFlowPalette(
-          bg: const Color(0xFFF5F6FA),
-          surface: Colors.white,
-          surfaceElevated: const Color(0xFFECEEF5),
-          border: s.highContrast ? const Color(0xFF94A3B8) : const Color(0xFFE2E5F0),
-          textPrimary: const Color(0xFF111216),
-          textSecondary: s.highContrast ? const Color(0xFF334155) : const Color(0xFF5F6575),
-          accent: accent,
-          accentFg: accentFg,
-          brightness: Brightness.light,
-        );
-      case ThemeModeOption.amoled:
-        return ClassFlowPalette(
-          bg: Colors.black,
-          surface: const Color(0xFF0A0A0E),
-          surfaceElevated: const Color(0xFF14141C),
-          border: s.highContrast ? const Color(0xFF475569) : const Color(0xFF22222E),
-          textPrimary: const Color(0xFFF4F4F8),
-          textSecondary: s.highContrast ? const Color(0xFFCBD5E1) : const Color(0xFF9CA3AF),
-          accent: accent,
-          accentFg: accentFg,
-          brightness: Brightness.dark,
-        );
-      case ThemeModeOption.dark:
-        return ClassFlowPalette(
-          bg: const Color(0xFF09090D),
-          surface: const Color(0xFF12121A),
-          surfaceElevated: const Color(0xFF1A1A24),
-          border: s.highContrast ? const Color(0xFF475569) : const Color(0xFF252533),
-          textPrimary: const Color(0xFFF4F4F8),
-          textSecondary: s.highContrast ? const Color(0xFFCBD5E1) : const Color(0xFF9CA3AF),
-          accent: accent,
-          accentFg: accentFg,
-          brightness: Brightness.dark,
-        );
-    }
-  }
-}
-
-double cardRadiusFromSettings(AppSettings s) {
-  switch (s.radiusStyle) {
-    case RadiusStyle.sharp:
-      return 6;
-    case RadiusStyle.medium:
-      return 16;
-    case RadiusStyle.round:
-      return 24;
-  }
-}
-
-double controlRadiusFromSettings(AppSettings s) {
-  switch (s.radiusStyle) {
-    case RadiusStyle.sharp:
-      return 4;
-    case RadiusStyle.medium:
-      return 12;
-    case RadiusStyle.round:
-      return 18;
-  }
-}
-
-double cardPaddingFromSettings(AppSettings s) {
-  switch (s.cardDensity) {
-    case CardDensity.compact:
-      return 12;
-    case CardDensity.normal:
-      return 16;
-    case CardDensity.spacious:
-      return 22;
-  }
-}
+const double kCardPadding = 16.0;
 
 double textScaleFromSettings(AppSettings s) {
   switch (s.textSize) {
     case TextSizeOption.small:
-      return 0.9;
+      return 0.92;
     case TextSizeOption.normal:
       return 1.0;
     case TextSizeOption.large:
@@ -125,42 +15,90 @@ double textScaleFromSettings(AppSettings s) {
   }
 }
 
+ThemePalette activePalette(AppSettings s) {
+  return paletteFor(s.themeSettings.themeId, s.themeSettings);
+}
+
 ThemeData buildAppTheme(AppSettings s) {
-  final p = ClassFlowPalette.fromSettings(s);
-  final radius = cardRadiusFromSettings(s);
-  final fontFamily = s.fontChoice == FontChoice.mono ? 'monospace' : null;
+  final ts = s.themeSettings;
+  final p = activePalette(s);
+  final radius = ts.radiusValue(18);
+  final fontFamily = fontFamilyFor(ts.font);
+  final brightness = p.dark ? Brightness.dark : Brightness.light;
+  final border = s.highContrast
+      ? (p.dark ? Colors.white.withValues(alpha: 0.28) : Colors.black.withValues(alpha: 0.28))
+      : p.borderSubtle;
 
   return ThemeData(
     useMaterial3: true,
-    brightness: p.brightness,
-    scaffoldBackgroundColor: p.bg,
+    brightness: brightness,
+    scaffoldBackgroundColor: Colors.transparent,
     fontFamily: fontFamily,
     colorScheme: ColorScheme(
-      brightness: p.brightness,
+      brightness: brightness,
       primary: p.accent,
       onPrimary: p.accentFg,
-      secondary: p.accent,
-      onSecondary: p.accentFg,
+      secondary: p.lessonB,
+      onSecondary: p.lessonB.computeLuminance() > 0.42
+          ? const Color(0xFF09090D)
+          : Colors.white,
       error: const Color(0xFFEF4444),
       onError: Colors.white,
-      surface: p.surface,
-      onSurface: p.textPrimary,
+      surface: p.surfaceSolid,
+      onSurface: p.onBg,
     ),
     cardTheme: CardThemeData(
-      color: p.surface,
+      color: p.surface.withValues(alpha: ts.cardAlpha),
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(color: p.border),
+        side: BorderSide(color: border),
       ),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: p.surface,
-      foregroundColor: p.textPrimary,
+      backgroundColor: Colors.transparent,
+      foregroundColor: p.onBg,
       elevation: 0,
       scrolledUnderElevation: 0,
     ),
-    dividerColor: p.border,
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: p.surfaceSolid.withValues(alpha: 0.96),
+      indicatorColor: p.accent.withValues(alpha: p.dark ? 0.22 : 0.16),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 11,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? p.readableAccent : p.muted,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          size: 22,
+          color: selected ? p.readableAccent : p.muted,
+        );
+      }),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: p.accent,
+        foregroundColor: p.accentFg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ts.radiusValue(12)),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: p.onBg,
+        side: BorderSide(color: border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ts.radiusValue(12)),
+        ),
+      ),
+    ),
+    dividerColor: border,
   );
 }
