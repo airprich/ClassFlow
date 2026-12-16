@@ -1,9 +1,13 @@
 package com.classflow.classflow
 
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import com.classflow.classflow.widget.Widget2x2
 import com.classflow.classflow.widget.Widget4x2
 import com.classflow.classflow.widget.Widget4x4
@@ -13,9 +17,12 @@ import com.classflow.classflow.widget.WidgetUpdater
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.classflow.app/widgets"
+    private val reqPickFont = 4401
+    private var pendingFontResult: MethodChannel.Result? = null
 
     private val iconAliases = mapOf(
         "classic" to "com.classflow.classflow.IconClassic",
@@ -74,8 +81,61 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "pickFontFile" -> {
+                        if (pendingFontResult != null) {
+                            result.error("BUSY", "Выбор шрифта уже открыт", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingFontResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, reqPickFont)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == reqPickFont) {
+            val res = pendingFontResult ?: return
+            pendingFontResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                res.success(null)
+                return
+            }
+            val uri: Uri = data.data!!
+            val name = queryFileName(uri) ?: "custom_font.ttf"
+            if (!name.lowercase().endsWith(".ttf") && !name.lowercase().endsWith(".otf")) {
+                res.error("INVALID_EXT", "Выберите файл .ttf или .otf", null)
+                return
+            }
+            try {
+                val outFile = File(filesDir, "custom_user_font.ttf")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                res.success(mapOf("path" to outFile.absolutePath, "name" to name))
+            } catch (e: Exception) {
+                res.error("READ_ERR", e.message ?: "Ошибка чтения файла", null)
+            }
+        }
+    }
+
+    private fun queryFileName(uri: Uri): String? {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                return cursor.getString(idx)
+            }
+        }
+        return uri.lastPathSegment
     }
 }

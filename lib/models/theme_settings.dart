@@ -11,12 +11,12 @@ enum CardShape {
 }
 
 enum ThemeFontChoice {
-  asTheme('Как в теме'),
   sans('Обычный'),
   condensed('Компактный'),
   mono('Моно'),
   light('Лёгкий'),
-  serif('Серифный');
+  serif('Серифный'),
+  custom('Свой (.ttf / .otf)');
 
   const ThemeFontChoice(this.label);
   final String label;
@@ -80,7 +80,9 @@ class ThemeSettings {
   const ThemeSettings({
     this.themeId = 'midnight',
     this.cardShape = CardShape.round,
-    this.font = ThemeFontChoice.asTheme,
+    this.font = ThemeFontChoice.sans,
+    this.customFontPath = '',
+    this.customFontName = '',
     this.cardAlpha = 0.94,
     this.bgStyle = BgStyle.gradient,
     this.animation = AnimMode.normal,
@@ -106,6 +108,8 @@ class ThemeSettings {
   final String themeId;
   final CardShape cardShape;
   final ThemeFontChoice font;
+  final String customFontPath;
+  final String customFontName;
   final double cardAlpha;
   final BgStyle bgStyle;
   final AnimMode animation;
@@ -132,6 +136,8 @@ class ThemeSettings {
     String? themeId,
     CardShape? cardShape,
     ThemeFontChoice? font,
+    String? customFontPath,
+    String? customFontName,
     double? cardAlpha,
     BgStyle? bgStyle,
     AnimMode? animation,
@@ -157,6 +163,8 @@ class ThemeSettings {
       themeId: themeId ?? this.themeId,
       cardShape: cardShape ?? this.cardShape,
       font: font ?? this.font,
+      customFontPath: customFontPath ?? this.customFontPath,
+      customFontName: customFontName ?? this.customFontName,
       cardAlpha: cardAlpha ?? this.cardAlpha,
       bgStyle: bgStyle ?? this.bgStyle,
       animation: animation ?? this.animation,
@@ -189,6 +197,8 @@ class ThemeSettings {
         'themeId': themeId,
         'cardShape': cardShape.name,
         'font': font.name,
+        'customFontPath': customFontPath,
+        'customFontName': customFontName,
         'cardAlpha': cardAlpha,
         'bgStyle': bgStyle.name,
         'animation': animation.name,
@@ -218,6 +228,8 @@ class ThemeSettings {
       themeId: (json['themeId'] as String?) ?? d.themeId,
       cardShape: _enumByName(CardShape.values, json['cardShape'] as String?, d.cardShape),
       font: _enumByName(ThemeFontChoice.values, json['font'] as String?, d.font),
+      customFontPath: (json['customFontPath'] as String?) ?? d.customFontPath,
+      customFontName: (json['customFontName'] as String?) ?? d.customFontName,
       cardAlpha: ((json['cardAlpha'] as num?)?.toDouble() ?? d.cardAlpha).clamp(0.12, 1.0),
       bgStyle: _enumByName(BgStyle.values, json['bgStyle'] as String?, d.bgStyle),
       animation: _enumByName(AnimMode.values, json['animation'] as String?, d.animation),

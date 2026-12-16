@@ -318,21 +318,7 @@ class ThemesScreen extends StatelessWidget {
                     palette: pal,
                     onSelect: (v) => onUpdateTheme(s.copyWith(cardShape: v)),
                   ),
-                  const SizedBox(height: 16),
-                  _label(pal, 'Шрифт (встроен в приложение)'),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: ThemeFontChoice.values.map((f) {
-                      final sel = s.font == f;
-                      return ChoiceChip(
-                        label: Text(f.label),
-                        selected: sel,
-                        onSelected: (_) => onUpdateTheme(s.copyWith(font: f)),
-                      );
-                    }).toList(),
-                  ),
+
                   const SizedBox(height: 16),
                   _label(pal, 'Фон приложения'),
                   const SizedBox(height: 8),

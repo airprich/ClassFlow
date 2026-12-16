@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'data/default_data.dart';
@@ -22,7 +23,21 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = StorageService();
   await storage.init();
+  final initial = storage.loadSettings();
+  await loadCustomFontIfPresent(initial.themeSettings.customFontPath);
   runApp(ClassFlowApp(storage: storage));
+}
+
+Future<void> loadCustomFontIfPresent(String path) async {
+  if (path.isEmpty) return;
+  try {
+    final f = File(path);
+    if (!await f.exists()) return;
+    final bytes = await f.readAsBytes();
+    final loader = FontLoader('ClassFlowCustom');
+    loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    await loader.load();
+  } catch (_) {}
 }
 
 class ClassFlowApp extends StatefulWidget {

@@ -390,22 +390,15 @@ ThemeSettings applyThemePreset(ThemeSettings s, String id) {
   return s.copyWith(themeId: 'custom', accentOverride: 0);
 }
 
-ThemeFontChoice effectiveFontChoice(ThemeSettings s) {
-  if (s.font != ThemeFontChoice.asTheme) return s.font;
-  for (final b in _builtins) {
-    if (b.id == s.themeId) return b.defaultFont;
-  }
-  return ThemeFontChoice.sans;
-}
-
 String? fontFamilyFor(ThemeSettings s) {
-  final choice = effectiveFontChoice(s);
-  return switch (choice) {
-    ThemeFontChoice.asTheme || ThemeFontChoice.sans => 'ClassFlowSans',
+  return switch (s.font) {
+    ThemeFontChoice.sans => 'ClassFlowSans',
     ThemeFontChoice.condensed => 'ClassFlowCondensed',
     ThemeFontChoice.mono => 'ClassFlowMono',
     ThemeFontChoice.light => 'ClassFlowLight',
     ThemeFontChoice.serif => 'serif',
+    ThemeFontChoice.custom =>
+      s.customFontPath.isNotEmpty ? 'ClassFlowCustom' : 'ClassFlowSans',
   };
 }
 

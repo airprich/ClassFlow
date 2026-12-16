@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/default_data.dart';
+import '../main.dart';
 import '../models/classflow_models.dart';
 import '../models/theme_settings.dart';
 import '../services/ai_service.dart';
@@ -14,7 +15,7 @@ import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
 import '../widgets/themed_background.dart';
 
-enum _SettingsSection { home, schedule, notifications, ai, icons, data }
+enum _SettingsSection { fonts, home, schedule, notifications, ai, icons, data }
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -345,6 +346,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _sectionTitle(_SettingsSection? sec) {
     return switch (sec) {
       null => 'Настройки',
+      _SettingsSection.fonts => 'Шрифты',
       _SettingsSection.home => 'Главный экран и часы',
       _SettingsSection.schedule => 'Расписание и звонки',
       _SettingsSection.notifications => 'Уведомления о звонке',
@@ -405,8 +407,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       (
         Icons.palette_outlined,
         'Внешний вид и карточки',
-        'Тема ($themeName), цвет, скругление, шрифт',
+        'Тема ($themeName), цвет, скругление',
         widget.onOpenThemes,
+      ),
+      (
+        Icons.font_download_outlined,
+        'Шрифты',
+        ts.font == ThemeFontChoice.custom && ts.customFontName.isNotEmpty
+            ? 'Свой: ${ts.customFontName}'
+            : '${ts.font.label} · свои .ttf / .otf',
+        () => setState(() => _activeSection = _SettingsSection.fonts),
       ),
       (
         Icons.widgets_outlined,
@@ -513,6 +523,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       key: ValueKey(_activeSection),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: switch (_activeSection!) {
+        _SettingsSection.fonts => [_buildFontsSection(p, ts, s)],
         _SettingsSection.icons => [_buildIconsSection(p, ts, s)],
         _SettingsSection.home => [_buildHomeSection(p, ts, s)],
         _SettingsSection.schedule => [_buildScheduleSection(p, ts, s)],
@@ -523,6 +534,181 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         _SettingsSection.data => [_buildDataSection(p, ts, s)],
       },
+    );
+  }
+
+  Future<void> _pickCustomFont(AppSettings s, ThemeSettings ts) async {
+    try {
+      final res =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('pickFontFile');
+      if (res == null) return;
+      final path = (res['path'] ?? '').toString();
+      final name = (res['name'] ?? '').toString();
+      if (path.isEmpty) return;
+      await loadCustomFontIfPresent(path);
+      widget.onUpdateSettings(
+        s.copyWith(
+          themeSettings: ts.copyWith(
+            font: ThemeFontChoice.custom,
+            customFontPath: path,
+            customFontName: name,
+          ),
+        ),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Шрифт «$name» загружен')),
+        );
+      }
+    } on PlatformException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message ?? 'Не удалось загрузить шрифт')),
+        );
+      }
+    }
+  }
+
+  Widget _buildFontsSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final activeFamily = fontFamilyFor(ts);
+    final activeFontName =
+        ts.font == ThemeFontChoice.custom && ts.customFontName.isNotEmpty
+            ? ts.customFontName
+            : ts.font.label;
+    final builtInFonts = ThemeFontChoice.values
+        .where((f) => f != ThemeFontChoice.custom)
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassCard(
+          settings: ts,
+          palette: p,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Предпросмотр · $activeFontName',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: p.muted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Алгебра · 08:30 – 09:15',
+                style: TextStyle(
+                  fontFamily: activeFamily,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: p.text,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Съешь ещё этих мягких французских булок, да выпей чаю. 1234567890',
+                style: TextStyle(
+                  fontFamily: activeFamily,
+                  fontSize: 13,
+                  color: p.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        GlassCard(
+          settings: ts,
+          palette: p,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Встроенные шрифты',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: p.text,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ...builtInFonts.map((f) {
+                    return ChoiceChip(
+                      label: Text(f.label),
+                      selected: ts.font == f,
+                      onSelected: (_) => widget.onUpdateSettings(
+                        s.copyWith(themeSettings: ts.copyWith(font: f)),
+                      ),
+                    );
+                  }),
+                  if (ts.customFontPath.isNotEmpty)
+                    ChoiceChip(
+                      label: Text(ts.customFontName.isNotEmpty
+                          ? ts.customFontName
+                          : ThemeFontChoice.custom.label),
+                      selected: ts.font == ThemeFontChoice.custom,
+                      onSelected: (_) => widget.onUpdateSettings(
+                        s.copyWith(
+                          themeSettings: ts.copyWith(font: ThemeFontChoice.custom),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Свой шрифт (.ttf / .otf)',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: p.text,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Выберите файл шрифта из памяти устройства — он сохранится в приложении и не зависит от выбранной темы.',
+                style: TextStyle(fontSize: 12, color: p.muted),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => _pickCustomFont(s, ts),
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: Text(ts.customFontPath.isEmpty
+                        ? 'Загрузить .ttf / .otf'
+                        : 'Заменить шрифт'),
+                  ),
+                  if (ts.customFontPath.isNotEmpty)
+                    OutlinedButton.icon(
+                      onPressed: () => widget.onUpdateSettings(
+                        s.copyWith(
+                          themeSettings: ts.copyWith(
+                            font: ts.font == ThemeFontChoice.custom
+                                ? ThemeFontChoice.sans
+                                : ts.font,
+                            customFontPath: '',
+                            customFontName: '',
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Удалить свой'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
