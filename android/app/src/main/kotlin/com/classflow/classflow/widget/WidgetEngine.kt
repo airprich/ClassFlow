@@ -52,13 +52,13 @@ object WidgetEngine {
         return WidgetLook.fromJson(prefs.getString("themeJson", null))
     }
 
-    fun computeState(context: Context, isEn: Boolean): WClassState {
+    fun computeState(context: Context, lang: String): WClassState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val schedRaw = prefs.getString("scheduleJson", null)
         val bellsRaw = prefs.getString("bellsJson", null)
 
         val cal = Calendar.getInstance()
-        val todayLessons = loadLessonsForCal(cal, schedRaw, bellsRaw, isEn)
+        val todayLessons = loadLessonsForCal(cal, schedRaw, bellsRaw, lang)
         val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
             cal.get(Calendar.MINUTE) * 60 +
             cal.get(Calendar.SECOND)
@@ -67,9 +67,9 @@ object WidgetEngine {
         fun upcomingNext(startOffset: Int): Triple<WLesson?, Int, String> {
             for (d in startOffset..7) {
                 val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, d) }
-                val list = loadLessonsForCal(c, schedRaw, bellsRaw, isEn)
+                val list = loadLessonsForCal(c, schedRaw, bellsRaw, lang)
                 if (list.isNotEmpty()) {
-                    return Triple(list.first(), d, shortDayName(c, isEn))
+                    return Triple(list.first(), d, shortDayName(c, lang))
                 }
             }
             return Triple(null, 0, "")
@@ -184,7 +184,7 @@ object WidgetEngine {
         cal: Calendar,
         schedRaw: String?,
         bellsRaw: String?,
-        isEn: Boolean
+        lang: String
     ): List<WLesson> {
         val dayKey = when (cal.get(Calendar.DAY_OF_WEEK)) {
             Calendar.MONDAY -> "mon"
@@ -213,7 +213,14 @@ object WidgetEngine {
                                 endTime = en,
                                 startSec = toSec(st),
                                 endSec = toSec(en),
-                                subject = item.optString("subject", if (isEn) "Lesson" else "Урок"),
+                                subject = item.optString(
+                                    "subject",
+                                    when (lang) {
+                                        "en" -> "Lesson"
+                                        "kk" -> "Сабақ"
+                                        else -> "Урок"
+                                    }
+                                ),
                                 room = item.optString("room", "")
                             )
                         )
@@ -237,7 +244,11 @@ object WidgetEngine {
                             endTime = en,
                             startSec = toSec(st),
                             endSec = toSec(en),
-                            subject = if (isEn) "Lesson $num" else "$num урок",
+                            subject = when (lang) {
+                                "en" -> "Lesson $num"
+                                "kk" -> "$num-сабақ"
+                                else -> "$num урок"
+                            },
                             room = ""
                         )
                     )
@@ -249,14 +260,14 @@ object WidgetEngine {
         return lessons
     }
 
-    private fun shortDayName(cal: Calendar, isEn: Boolean): String = when (cal.get(Calendar.DAY_OF_WEEK)) {
-        Calendar.MONDAY -> if (isEn) "Mon" else "Пн"
-        Calendar.TUESDAY -> if (isEn) "Tue" else "Вт"
-        Calendar.WEDNESDAY -> if (isEn) "Wed" else "Ср"
-        Calendar.THURSDAY -> if (isEn) "Thu" else "Чт"
-        Calendar.FRIDAY -> if (isEn) "Fri" else "Пт"
-        Calendar.SATURDAY -> if (isEn) "Sat" else "Сб"
-        else -> if (isEn) "Sun" else "Вс"
+    private fun shortDayName(cal: Calendar, lang: String): String = when (cal.get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> when (lang) { "en" -> "Mon"; "kk" -> "Дс"; else -> "Пн" }
+        Calendar.TUESDAY -> when (lang) { "en" -> "Tue"; "kk" -> "Сс"; else -> "Вт" }
+        Calendar.WEDNESDAY -> when (lang) { "en" -> "Wed"; "kk" -> "Ср"; else -> "Ср" }
+        Calendar.THURSDAY -> when (lang) { "en" -> "Thu"; "kk" -> "Бс"; else -> "Чт" }
+        Calendar.FRIDAY -> when (lang) { "en" -> "Fri"; "kk" -> "Жм"; else -> "Пт" }
+        Calendar.SATURDAY -> when (lang) { "en" -> "Sat"; "kk" -> "Сб"; else -> "Сб" }
+        else -> when (lang) { "en" -> "Sun"; "kk" -> "Жк"; "uk" -> "Нд"; else -> "Вс" }
     }
 
     fun scheduleBoundaryUpdate(context: Context, triggerAtMs: Long) {

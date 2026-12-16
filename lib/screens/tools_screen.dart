@@ -88,7 +88,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
               (0, l.t('Решатель', 'Solver')),
               (1, l.t('Формулы', 'Formulas')),
               (2, l.t('Избранное (${widget.favoriteIds.length})',
-                  'Favorites (${widget.favoriteIds.length})')),
+                  'Favorites (${widget.favoriteIds.length})',
+                  kk: 'Таңдаулы (${widget.favoriteIds.length})',
+                  uk: 'Обране (${widget.favoriteIds.length})')),
             ],
             selected: _section,
             settings: ts,
@@ -160,16 +162,22 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 ? l.t('При a = 0 и b = 0 уравнение не зависит от x.',
                     'When a = 0 and b = 0, equation does not depend on x.')
                 : l.t('Линейное уравнение: x = ${_fmt(-c / b)}',
-                    'Linear equation: x = ${_fmt(-c / b)}');
+                    'Linear equation: x = ${_fmt(-c / b)}',
+                    kk: 'Сызықтық теңдеу: x = ${_fmt(-c / b)}',
+                    uk: 'Лінійне рівняння: x = ${_fmt(-c / b)}');
           } else {
             final d = b * b - 4 * a * c;
             if (d < 0) {
               result = l.t('D = ${_fmt(d)} < 0\nДействительных корней нет.',
-                  'D = ${_fmt(d)} < 0\nNo real roots.');
+                  'D = ${_fmt(d)} < 0\nNo real roots.',
+                  kk: 'D = ${_fmt(d)} < 0\nНақты түбірлері жоқ.',
+                  uk: 'D = ${_fmt(d)} < 0\nДійсних коренів немає.');
             } else if (d == 0) {
               final x = -b / (2 * a);
               result = l.t('D = 0\nОдин корень: x = ${_fmt(x)}',
-                  'D = 0\nOne root: x = ${_fmt(x)}');
+                  'D = 0\nOne root: x = ${_fmt(x)}',
+                  kk: 'D = 0\nБір түбір: x = ${_fmt(x)}',
+                  uk: 'D = 0\nОдин корінь: x = ${_fmt(x)}');
             } else {
               final sq = math.sqrt(d);
               final x1 = (-b - sq) / (2 * a);
@@ -204,7 +212,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
             OutlinedButton.icon(
               onPressed: () => widget.onAskAI(l.t(
                   'Реши подробно квадратное уравнение ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0',
-                  'Solve the quadratic equation ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0 step by step')),
+                  'Solve the quadratic equation ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0 step by step',
+                  kk: '${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0 квадрат теңдеуін егжей-тегжейлі шешіп бер',
+                  uk: 'Розвʼяжи детально квадратне рівняння ${_aCtrl.text}x² + (${_bCtrl.text})x + (${_cCtrl.text}) = 0')),
               icon: const Icon(Icons.auto_awesome, size: 16),
               label: Text(l.t('Объяснить в ИИ-чате', 'Explain in AI Chat')),
             ),
@@ -555,7 +565,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                       OutlinedButton.icon(
                         onPressed: () => widget.onAskAI(l.t(
                             'Объясни подробно формулу «${f.name}» (${f.plain}) и приведи ещё один пример задачи.',
-                            'Explain the formula "${f.name}" (${f.plain}) in detail and give another example problem.')),
+                            'Explain the formula "${f.name}" (${f.plain}) in detail and give another example problem.',
+                            kk: '«${f.name}» (${f.plain}) формуласын егжей-тегжейлі түсіндіріп, тағы бір есеп мысалын келтір.',
+                            uk: 'Поясни детально формулу «${f.name}» (${f.plain}) та наведи ще один приклад задачі.')),
                         icon: const Icon(Icons.auto_awesome, size: 16),
                         label: Text(l.t('Спросить ИИ', 'Ask AI')),
                       ),

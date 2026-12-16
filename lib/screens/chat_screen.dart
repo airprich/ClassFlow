@@ -134,7 +134,9 @@ class _ChatScreenState extends State<ChatScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(l.t('Не удалось выбрать изображение: $e',
-                  'Could not pick image: $e'))),
+                  'Could not pick image: $e',
+                  kk: 'Суретті таңдау мүмкін болмады: $e',
+                  uk: 'Не вдалося вибрати зображення: $e'))),
         );
       }
     }

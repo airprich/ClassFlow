@@ -9,7 +9,9 @@ enum TextSizeOption { small, normal, large }
 
 enum AppLanguage {
   ru('Русский'),
-  en('English');
+  en('English'),
+  kk('Қазақша'),
+  uk('Українська');
 
   final String label;
   const AppLanguage(this.label);

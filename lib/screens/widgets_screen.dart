@@ -79,7 +79,9 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
             supported
                 ? l.t(
                     'Запрос на добавление виджета ${_sizeLabels[_previewSizeIndex]} отправлен',
-                    'Pin request sent for ${_sizeLabels[_previewSizeIndex]} widget')
+                    'Pin request sent for ${_sizeLabels[_previewSizeIndex]} widget',
+                    kk: '${_sizeLabels[_previewSizeIndex]} виджетін қосу сұранысы жіберілді',
+                    uk: 'Запит на додавання віджета ${_sizeLabels[_previewSizeIndex]} надіслано')
                 : l.t(
                     'Удерживайте рабочий стол Android → Виджеты → ClassFlow',
                     'Long-press Android home screen → Widgets → ClassFlow'),
@@ -242,7 +244,9 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
                 icon: const Icon(Icons.add_to_home_screen, size: 18),
                 label: Text(l.t(
                     'Добавить ${_sizeLabels[_previewSizeIndex]} на рабочий стол',
-                    'Add ${_sizeLabels[_previewSizeIndex]} to home screen')),
+                    'Add ${_sizeLabels[_previewSizeIndex]} to home screen',
+                    kk: '${_sizeLabels[_previewSizeIndex]} виджетін жұмыс үстеліне қосу',
+                    uk: 'Додати ${_sizeLabels[_previewSizeIndex]} на робочий стіл')),
               ),
             ),
             const SizedBox(height: 16),
@@ -753,7 +757,9 @@ class _LiveWidgetPreview extends StatelessWidget {
                                     live.nextLesson != null
                                         ? l.t(
                                             'Далее: ${live.nextLesson!.subject}',
-                                            'Next: ${live.nextLesson!.subject}')
+                                            'Next: ${live.nextLesson!.subject}',
+                                            kk: 'Келесі: ${live.nextLesson!.subject}',
+                                            uk: 'Далі: ${live.nextLesson!.subject}')
                                         : live.statusLine,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -836,7 +842,9 @@ class _LiveWidgetPreview extends StatelessWidget {
                                     Text(
                                       l.t(
                                           'Далее: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})',
-                                          'Next: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})'),
+                                          'Next: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})',
+                                          kk: 'Келесі: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})',
+                                          uk: 'Далі: ${live.nextLesson!.subject} (${live.nextLesson!.startTime})'),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

@@ -126,7 +126,9 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
         }
         _duelMsg = _l.t(
             'Фальстарт у игрока ${player + 1}! Очко сопернику.',
-            'False start by Player ${player + 1}! Point to opponent.');
+            'False start by Player ${player + 1}! Point to opponent.',
+            kk: '${player + 1}-ойыншыда фальстарт! Ұпай қарсыласқа.',
+            uk: 'Фальстарт у гравця ${player + 1}! Очко супернику.');
         _duelPhase = _DPhase.over;
       });
     } else if (_duelPhase == _DPhase.go) {
@@ -137,7 +139,9 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
           _scoreB++;
         }
         _duelMsg = _l.t('Игрок ${player + 1} быстрее!',
-            'Player ${player + 1} is faster!');
+            'Player ${player + 1} is faster!',
+            kk: '${player + 1}-ойыншы жылдамырақ!',
+            uk: 'Гравець ${player + 1} швидший!');
         _duelPhase = _DPhase.over;
       });
     }
@@ -189,7 +193,8 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
       _RPhase.idle => _l.t('Нажмите, чтобы начать', 'Tap to start'),
       _RPhase.wait => _l.t('Ждите…', 'Wait…'),
       _RPhase.go => _l.t('ЖМИТЕ!', 'TAP!'),
-      _RPhase.result => _l.t('$_lastMs мс', '$_lastMs ms'),
+      _RPhase.result => _l.t('$_lastMs мс', '$_lastMs ms',
+          kk: '$_lastMs мс', uk: '$_lastMs мс'),
       _RPhase.early => _l.t('Слишком рано!', 'Too soon!'),
     };
     final sub = switch (_phase) {
@@ -257,7 +262,7 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
                   children: [
                     Text(_l.t('Последний', 'Last'),
                         style: TextStyle(fontSize: 12, color: p.muted)),
-                    Text(_lastMs > 0 ? _l.t('$_lastMs мс', '$_lastMs ms') : '—',
+                    Text(_lastMs > 0 ? _l.t('$_lastMs мс', '$_lastMs ms', kk: '$_lastMs мс', uk: '$_lastMs мс') : '—',
                         style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -276,7 +281,7 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
                   children: [
                     Text(_l.t('Рекорд', 'Best'),
                         style: TextStyle(fontSize: 12, color: p.muted)),
-                    Text(_bestMs > 0 ? _l.t('$_bestMs мс', '$_bestMs ms') : '—',
+                    Text(_bestMs > 0 ? _l.t('$_bestMs мс', '$_bestMs ms', kk: '$_bestMs мс', uk: '$_bestMs мс') : '—',
                         style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -315,7 +320,8 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
               child: Transform.rotate(
                 angle: pi,
                 child: Text(
-                  _l.t('Игрок 1: $_scoreA', 'Player 1: $_scoreA'),
+                  _l.t('Игрок 1: $_scoreA', 'Player 1: $_scoreA',
+                      kk: '1-ойыншы: $_scoreA', uk: 'Гравець 1: $_scoreA'),
                   style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -375,7 +381,8 @@ class _ReactionGameWidgetState extends State<ReactionGameWidget> {
               ),
               alignment: Alignment.center,
               child: Text(
-                _l.t('Игрок 2: $_scoreB', 'Player 2: $_scoreB'),
+                _l.t('Игрок 2: $_scoreB', 'Player 2: $_scoreB',
+                    kk: '2-ойыншы: $_scoreB', uk: 'Гравець 2: $_scoreB'),
                 style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
@@ -504,7 +511,8 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
           children: [
             _stat(p, l.t('Ходы', 'Moves'), '$_moves'),
             const SizedBox(width: 8),
-            _stat(p, l.t('Время', 'Time'), l.t('$_secondsс', '${_seconds}s')),
+            _stat(p, l.t('Время', 'Time'), l.t('$_secondsс', '${_seconds}s',
+                kk: '$_secondsс', uk: '$_secondsс')),
             const SizedBox(width: 8),
             _stat(p, l.t('Рекорд', 'Best'), best > 0 ? '$best' : '—'),
           ],
@@ -559,7 +567,9 @@ class _MemoryGameWidgetState extends State<MemoryGameWidget> {
             padding: const EdgeInsets.all(14),
             child: Text(
               l.t('Победа! $_moves ходов за $_seconds с.',
-                  'You win! $_moves moves in ${_seconds}s.'),
+                  'You win! $_moves moves in ${_seconds}s.',
+                  kk: 'Жеңіс! $_seconds секундта $_moves жүріс.',
+                  uk: 'Перемога! $_moves ходів за $_seconds с.'),
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w700, color: p.onBg),
@@ -792,7 +802,8 @@ class _MathGameWidgetState extends State<MathGameWidget> {
                         fontWeight: FontWeight.w800,
                         color: p.onBg)),
                 const SizedBox(height: 6),
-                Text(l.t('Результат: $_score', 'Score: $_score'),
+                Text(l.t('Результат: $_score', 'Score: $_score',
+                    kk: 'Нәтиже: $_score', uk: 'Результат: $_score'),
                     style: TextStyle(fontSize: 17, color: p.readableAccent)),
                 const SizedBox(height: 16),
                 FilledButton(
@@ -902,12 +913,16 @@ class _TicTacToeGameWidgetState extends State<TicTacToeGameWidget> {
     final res = Ttt.evaluate(_board);
 
     final status = res.winner != null
-        ? l.t('Победили ${res.winner!.label}!', '${res.winner!.label} wins!')
+        ? l.t('Победили ${res.winner!.label}!', '${res.winner!.label} wins!',
+            kk: '${res.winner!.label} жеңді!',
+            uk: 'Перемогли ${res.winner!.label}!')
         : res.full
             ? l.t('Ничья!', 'Draw!')
             : _cpuThinking
                 ? l.t('Компьютер думает…', 'AI is thinking…')
-                : l.t('Ход: ${_turn.label}', 'Turn: ${_turn.label}');
+                : l.t('Ход: ${_turn.label}', 'Turn: ${_turn.label}',
+                    kk: 'Жүріс: ${_turn.label}',
+                    uk: 'Хід: ${_turn.label}');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -932,7 +947,8 @@ class _TicTacToeGameWidgetState extends State<TicTacToeGameWidget> {
             Text(status,
                 style: TextStyle(
                     fontSize: 16, fontWeight: FontWeight.w700, color: p.onBg)),
-            Text(l.t('Побед над ИИ: $_cpuWins', 'Wins vs AI: $_cpuWins'),
+            Text(l.t('Побед над ИИ: $_cpuWins', 'Wins vs AI: $_cpuWins',
+                kk: 'ЖИ-ді жеңу: $_cpuWins', uk: 'Перемог над ШІ: $_cpuWins'),
                 style: TextStyle(fontSize: 12.5, color: p.muted)),
           ],
         ),

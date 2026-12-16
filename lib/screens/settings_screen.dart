@@ -431,30 +431,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Icons.palette_outlined,
         l.t('Внешний вид и карточки', 'Appearance & Cards'),
         l.t('Тема ($themeName), цвет, скругление',
-            'Theme ($themeName), accent, radius'),
+            'Theme ($themeName), accent, radius',
+            kk: 'Тақырып ($themeName), түс, дөңгелектеу',
+            uk: 'Тема ($themeName), колір, заокруглення'),
         widget.onOpenThemes,
       ),
       (
         Icons.font_download_outlined,
         l.t('Шрифты', 'Fonts'),
         ts.font == ThemeFontChoice.custom && ts.customFontName.isNotEmpty
-            ? l.t('Свой: ${ts.customFontName}', 'Custom: ${ts.customFontName}')
+            ? l.t('Свой: ${ts.customFontName}', 'Custom: ${ts.customFontName}',
+                kk: 'Өз қарпі: ${ts.customFontName}',
+                uk: 'Свій: ${ts.customFontName}')
             : l.t('${ts.font.label} · свои .ttf / .otf',
-                '${ts.font.label} · custom .ttf / .otf'),
+                '${ts.font.label} · custom .ttf / .otf',
+                kk: '${ts.font.label} · өз .ttf / .otf',
+                uk: '${ts.font.label} · свої .ttf / .otf'),
         () => setState(() => _activeSection = _SettingsSection.fonts),
       ),
       (
         Icons.widgets_outlined,
         l.t('Виджеты рабочего стола', 'Home Screen Widgets'),
         l.t('Стиль (${ts.widgetStyle.label}), размер, прозрачность',
-            'Style (${ts.widgetStyle.label}), size, opacity'),
+            'Style (${ts.widgetStyle.label}), size, opacity',
+            kk: 'Стиль (${ts.widgetStyle.label}), өлшем, мөлдірлік',
+            uk: 'Стиль (${ts.widgetStyle.label}), розмір, прозорість'),
         widget.onOpenWidgets,
       ),
       (
         Icons.app_shortcut_outlined,
         l.t('Иконка приложения', 'App Icon'),
         l.t('5 стилей, включая Новогоднюю ($iconName)',
-            '5 styles, including New Year ($iconName)'),
+            '5 styles, including New Year ($iconName)',
+            kk: 'Жаңа жылдықты қоса алғанда 5 стиль ($iconName)',
+            uk: '5 стилів, включно з Новорічною ($iconName)'),
         () => setState(() => _activeSection = _SettingsSection.icons),
       ),
       (
@@ -525,20 +535,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<AppLanguage>(
-                    segments: AppLanguage.values
-                        .map((lang) => ButtonSegment<AppLanguage>(
-                              value: lang,
-                              label: Text(lang.label),
-                            ))
-                        .toList(),
-                    selected: {s.language},
-                    onSelectionChanged: (sel) => widget.onUpdateSettings(
-                      s.copyWith(language: sel.first),
-                    ),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AppLanguage.values.map((lang) {
+                    final selected = s.language == lang;
+                    return ChoiceChip(
+                      label: Text(lang.label),
+                      selected: selected,
+                      onSelected: (_) => widget.onUpdateSettings(
+                        s.copyWith(language: lang),
+                      ),
+                    );
+                  }).toList(),
                 ),
               ],
             ),
@@ -671,7 +680,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Text(
                 l.t('Предпросмотр · $activeFontName',
-                    'Preview · $activeFontName'),
+                    'Preview · $activeFontName',
+                    kk: 'Алдын ала қарау · $activeFontName',
+                    uk: 'Попередній перегляд · $activeFontName'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -1024,7 +1035,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             return ChoiceChip(
               label: Text(min == 0
                   ? l.t('Выкл', 'Off')
-                  : l.t('$min мин', '$min min')),
+                  : l.t('$min мин', '$min min',
+                      kk: '$min мин', uk: '$min хв')),
               selected: s.notifyBeforeBellMin == min,
               onSelected: (_) =>
                   widget.onUpdateSettings(s.copyWith(notifyBeforeBellMin: min)),

@@ -119,7 +119,9 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
         SnackBar(
           content: Text(_settings.l10n.t(
               'Через $leadMin мин: ${live.ringLabel} (${live.headline})',
-              'In $leadMin min: ${live.ringLabel} (${live.headline})')),
+              'In $leadMin min: ${live.ringLabel} (${live.headline})',
+              kk: '$leadMin мин кейін: ${live.ringLabel} (${live.headline})',
+              uk: 'Через $leadMin хв: ${live.ringLabel} (${live.headline})')),
           duration: const Duration(seconds: 4),
         ),
       );

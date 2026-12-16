@@ -324,7 +324,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       setState(() => _ocrBusy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l.t('Ошибка распознавания: $e', 'OCR error: $e')),
+          content: Text(l.t('Ошибка распознавания: $e', 'OCR error: $e',
+              kk: 'Тану қатесі: $e', uk: 'Помилка розпізнавання: $e')),
         ),
       );
     }
@@ -351,7 +352,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
           return AlertDialog(
             title: Text(l.t('Распознано уроков: $total',
-                'Recognized classes: $total')),
+                'Recognized classes: $total',
+                kk: 'Танылған сабақтар: $total',
+                uk: 'Розпізнано уроків: $total')),
             content: SizedBox(
               width: double.maxFinite,
               height: 400,
@@ -478,7 +481,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(l.t('Расписание обновлено ($total ур.)',
-                            'Schedule updated ($total classes)')),
+                            'Schedule updated ($total classes)',
+                            kk: 'Кесте жаңартылды ($total саб.)',
+                            uk: 'Розклад оновлено ($total ур.)')),
                       ),
                     );
                   },

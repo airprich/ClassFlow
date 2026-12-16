@@ -31,8 +31,20 @@ class WideModel(
     val hasNext: Boolean
 ) {
     companion object {
-        fun from(state: WClassState, isEn: Boolean): WideModel {
-            val loc = if (isEn) Locale.ENGLISH else Locale.forLanguageTag("ru")
+        private fun tr(lang: String, ru: String, en: String, kk: String, uk: String): String = when (lang) {
+            "en" -> en
+            "kk" -> kk
+            "uk" -> uk
+            else -> ru
+        }
+
+        fun from(state: WClassState, lang: String): WideModel {
+            val loc = when (lang) {
+                "en" -> Locale.ENGLISH
+                "kk" -> Locale.forLanguageTag("kk")
+                "uk" -> Locale.forLanguageTag("uk")
+                else -> Locale.forLanguageTag("ru")
+            }
             val fmt = SimpleDateFormat("EEE, d MMMM", loc)
             val date = fmt.format(Calendar.getInstance().time).replaceFirstChar { it.uppercase() }
             val n = state.next
@@ -42,33 +54,39 @@ class WideModel(
             var card: WLesson? = n
             when (state.phase) {
                 WidgetPhase.BEFORE -> {
-                    title = n?.subject ?: if (isEn) "Soon" else "Скоро урок"
-                    label = if (isEn) "Starts in:" else "До начала:"
+                    title = n?.subject ?: tr(lang, "Скоро урок", "Soon", "Жақында сабақ", "Скоро урок")
+                    label = tr(lang, "До начала:", "Starts in:", "Басталуына:", "До початку:")
                     secs = state.secondsLeft
                     card = if (n == null) null else state.todayLessons.firstOrNull { it.startSec > n.startSec }
                 }
                 WidgetPhase.LESSON -> {
                     title = state.current?.subject ?: ""
-                    label = if (isEn) "Ends in:" else "До конца:"
+                    label = tr(lang, "До конца:", "Ends in:", "Соңына дейін:", "До кінця:")
                     secs = state.secondsLeft
                 }
                 WidgetPhase.BREAK -> {
-                    title = if (isEn) "Break" else "Перемена"
-                    label = if (isEn) "Ends in:" else "До конца:"
+                    title = tr(lang, "Перемена", "Break", "Үзіліс", "Перерва")
+                    label = tr(lang, "До конца:", "Ends in:", "Соңына дейін:", "До кінця:")
                     secs = state.secondsLeft
                 }
                 WidgetPhase.DONE -> {
-                    title = if (isEn) "Classes are over" else "Уроки закончились"
+                    title = tr(lang, "Уроки закончились", "Classes are over", "Сабақтар аяқталды", "Уроки закінчилися")
                     label = ""
                 }
                 WidgetPhase.NO_LESSONS -> {
-                    title = if (isEn) "No classes today" else "Сегодня уроков нет"
+                    title = tr(lang, "Сегодня уроков нет", "No classes today", "Бүгін сабақ жоқ", "Сьогодні уроків немає")
                     label = ""
                 }
             }
             val whenText = if (card == null) "" else when {
                 state.nextDayOffset == 0 -> card.startTime
-                state.nextDayOffset == 1 -> if (isEn) "tomorrow ${card.startTime}" else "завтра ${card.startTime}"
+                state.nextDayOffset == 1 -> tr(
+                    lang,
+                    "завтра ${card.startTime}",
+                    "tomorrow ${card.startTime}",
+                    "ертең ${card.startTime}",
+                    "завтра ${card.startTime}"
+                )
                 else -> "${state.nextDayName} ${card.startTime}"
             }
             return WideModel(
@@ -76,7 +94,7 @@ class WideModel(
                 title = title,
                 remainLabel = label,
                 remainSeconds = secs,
-                nextLabel = if (isEn) "Next:" else "Следующий:",
+                nextLabel = tr(lang, "Следующий:", "Next:", "Келесі:", "Наступний:"),
                 nextTitle = card?.subject ?: "",
                 nextWhen = whenText,
                 hasNext = card != null
@@ -89,8 +107,7 @@ object WidgetUpdater {
     fun updateAll(context: Context) {
         val mgr = AppWidgetManager.getInstance(context)
         val look = WidgetEngine.loadLook(context)
-        val isEn = look.language == "en"
-        val state = WidgetEngine.computeState(context, isEn)
+        val state = WidgetEngine.computeState(context, look.language)
 
         val providers = listOf(
             Widget2x2::class.java,
@@ -180,7 +197,7 @@ object WidgetViews {
         look: WidgetLook,
         dims: WidgetDims
     ): RemoteViews {
-        val isEn = look.language == "en"
+        val lang = look.language
         val size = when (provider) {
             Widget4x2::class.java -> 1
             Widget4x4::class.java -> 2
@@ -189,7 +206,7 @@ object WidgetViews {
         }
 
         if (size == 1 && look.style != NativeWidgetStyle.CLASSIC) {
-            return buildWide(context, WideModel.from(state, isEn), look, dims)
+            return buildWide(context, WideModel.from(state, lang), look, dims)
         }
 
         val layout = intArrayOf(R.layout.widget_2x2, R.layout.widget_4x2, R.layout.widget_4x4, R.layout.widget_lock)[size]
@@ -206,37 +223,38 @@ object WidgetViews {
         val colorB: Int
         when (state.phase) {
             WidgetPhase.BEFORE -> {
-                chip = if (isEn) "Waiting" else "Ожидание"
-                title = state.next?.subject ?: if (isEn) "Soon" else "Скоро урок"
-                caption = if (isEn) "until class starts" else "до начала урока"
+                chip = tr(lang, "Ожидание", "Waiting", "Күту", "Очікування")
+                title = state.next?.subject ?: tr(lang, "Скоро урок", "Soon", "Жақында сабақ", "Скоро урок")
+                caption = tr(lang, "до начала урока", "until class starts", "сабақ басталғанша", "до початку уроку")
                 colorA = look.beforeA
                 colorB = look.beforeB
             }
             WidgetPhase.LESSON -> {
-                chip = if (isEn) "Lesson ${state.current?.number ?: ""}" else "Урок ${state.current?.number ?: ""}"
+                val num = state.current?.number ?: ""
+                chip = tr(lang, "Урок $num", "Lesson $num", "$num-сабақ", "Урок $num")
                 title = state.current?.subject ?: ""
-                caption = if (isEn) "until class ends" else "до конца урока"
+                caption = tr(lang, "до конца урока", "until class ends", "сабақ соңына дейін", "до кінця уроку")
                 colorA = look.lessonA
                 colorB = look.lessonB
             }
             WidgetPhase.BREAK -> {
-                chip = if (isEn) "Break" else "Перемена"
-                title = if (isEn) "Break" else "Перемена"
-                caption = if (isEn) "until break ends" else "до конца перемены"
+                chip = tr(lang, "Перемена", "Break", "Үзіліс", "Перерва")
+                title = tr(lang, "Перемена", "Break", "Үзіліс", "Перерва")
+                caption = tr(lang, "до конца перемены", "until break ends", "үзіліс соңына дейін", "до кінця перерви")
                 colorA = look.breakA
                 colorB = look.breakB
             }
             WidgetPhase.DONE -> {
-                chip = if (isEn) "Done" else "Завершено"
-                title = if (isEn) "Classes are over" else "Уроки закончились"
-                caption = if (isEn) "All done today" else "На сегодня всё"
+                chip = tr(lang, "Завершено", "Done", "Аяқталды", "Завершено")
+                title = tr(lang, "Уроки закончились", "Classes are over", "Сабақтар аяқталды", "Уроки закінчилися")
+                caption = tr(lang, "На сегодня всё", "All done today", "Бүгінге болды", "На сьогодні все")
                 colorA = look.idleA
                 colorB = look.idleB
             }
             WidgetPhase.NO_LESSONS -> {
-                chip = if (isEn) "Free" else "Свободно"
-                title = if (isEn) "No classes today" else "Сегодня уроков нет"
-                caption = if (isEn) "Enjoy your day" else "Можно отдыхать"
+                chip = tr(lang, "Свободно", "Free", "Бос", "Вільно")
+                title = tr(lang, "Сегодня уроков нет", "No classes today", "Бүгін сабақ жоқ", "Сьогодні уроків немає")
+                caption = tr(lang, "Можно отдыхать", "Enjoy your day", "Демалуға болады", "Можна відпочивати")
                 colorA = look.idleA
                 colorB = look.idleB
             }
@@ -295,8 +313,8 @@ object WidgetViews {
             text(v, R.id.w_idle, if (state.phase == WidgetPhase.DONE) "✓" else "—", family)
         }
 
-        val subText = subLineText(state, isEn)
-        val nextText = nextLineText(state, isEn)
+        val subText = subLineText(state, lang)
+        val nextText = nextLineText(state, lang)
 
         if (size == 1 || size == 2) {
             text(v, R.id.w_sub, subText, family)
@@ -311,7 +329,7 @@ object WidgetViews {
             text(
                 v,
                 R.id.w_next,
-                nextText ?: if (isEn) "No upcoming classes" else "В ближайшие дни уроков нет",
+                nextText ?: tr(lang, "В ближайшие дни уроков нет", "No upcoming classes", "Жақын күндері сабақ жоқ", "Найближчими днями уроків немає"),
                 family
             )
         }
@@ -321,7 +339,7 @@ object WidgetViews {
                 v,
                 R.id.w_dayend,
                 if (active && state.dayEnd != null) {
-                    if (isEn) "Ends at ${state.dayEnd}" else "Конец уроков ${state.dayEnd}"
+                    tr(lang, "Конец уроков ${state.dayEnd}", "Ends at ${state.dayEnd}", "Сабақ соңы ${state.dayEnd}", "Кінець уроків ${state.dayEnd}")
                 } else "",
                 family
             )
@@ -329,9 +347,9 @@ object WidgetViews {
                 v,
                 R.id.w_next_label,
                 if (state.phase == WidgetPhase.BEFORE) {
-                    if (isEn) "First class" else "Первый урок"
+                    tr(lang, "Первый урок", "First class", "Бірінші сабақ", "Перший урок")
                 } else {
-                    if (isEn) "Next class" else "Следующий урок"
+                    tr(lang, "Следующий урок", "Next class", "Келесі сабақ", "Наступний урок")
                 },
                 family
             )
@@ -339,16 +357,16 @@ object WidgetViews {
             if (n != null) {
                 text(v, R.id.w_next_title, n.subject, family)
                 val whenStr = when (state.nextDayOffset) {
-                    0 -> if (isEn) "Today, ${n.startTime}–${n.endTime}" else "Сегодня, ${n.startTime}–${n.endTime}"
-                    1 -> if (isEn) "Tomorrow, ${n.startTime}–${n.endTime}" else "Завтра, ${n.startTime}–${n.endTime}"
+                    0 -> tr(lang, "Сегодня, ${n.startTime}–${n.endTime}", "Today, ${n.startTime}–${n.endTime}", "Бүгін, ${n.startTime}–${n.endTime}", "Сьогодні, ${n.startTime}–${n.endTime}")
+                    1 -> tr(lang, "Завтра, ${n.startTime}–${n.endTime}", "Tomorrow, ${n.startTime}–${n.endTime}", "Ертең, ${n.startTime}–${n.endTime}", "Завтра, ${n.startTime}–${n.endTime}")
                     else -> "${state.nextDayName}, ${n.startTime}–${n.endTime}"
                 }
                 text(v, R.id.w_next_when, whenStr, family)
             } else {
-                text(v, R.id.w_next_title, if (isEn) "No classes" else "Уроков нет", family)
-                text(v, R.id.w_next_when, if (isEn) "Next few days" else "В ближайшие дни", family)
+                text(v, R.id.w_next_title, tr(lang, "Уроков нет", "No classes", "Сабақ жоқ", "Уроків немає"), family)
+                text(v, R.id.w_next_when, tr(lang, "В ближайшие дни", "Next few days", "Жақын күндері", "Найближчими днями"), family)
             }
-            text(v, R.id.w_list, todayList(state.todayLessons, isEn), family)
+            text(v, R.id.w_list, todayList(state.todayLessons, lang), family)
         }
 
         v.setOnClickPendingIntent(R.id.w_root, openApp(context))
@@ -460,29 +478,54 @@ object WidgetViews {
         return v
     }
 
-    private fun subLineText(state: WClassState, isEn: Boolean): String {
+    private fun tr(lang: String, ru: String, en: String, kk: String, uk: String): String = when (lang) {
+        "en" -> en
+        "kk" -> kk
+        "uk" -> uk
+        else -> ru
+    }
+
+    private fun subLineText(state: WClassState, lang: String): String {
         return when (state.phase) {
             WidgetPhase.BEFORE -> state.next?.let {
-                if (isEn) "Starts at ${it.startTime}" else "Начало в ${it.startTime}"
+                tr(lang, "Начало в ${it.startTime}", "Starts at ${it.startTime}", "Басталуы ${it.startTime}", "Початок о ${it.startTime}")
             } ?: ""
             WidgetPhase.LESSON -> {
                 val min = ((state.secondsLeft + 59L) / 60L).coerceAtLeast(1L)
-                if (isEn) "$min min left" else "До конца $min мин"
+                tr(lang, "До конца $min мин", "$min min left", "Соңына дейін $min мин", "До кінця $min хв")
             }
             WidgetPhase.BREAK, WidgetPhase.DONE, WidgetPhase.NO_LESSONS ->
-                nextLineText(state, isEn) ?: ""
+                nextLineText(state, lang) ?: ""
         }
     }
 
-    private fun nextLineText(state: WClassState, isEn: Boolean): String? {
+    private fun nextLineText(state: WClassState, lang: String): String? {
         val n = state.next ?: return null
         return when (state.nextDayOffset) {
             0 -> {
                 val min = ((state.secondsToNext + 59L) / 60L).coerceAtLeast(1L)
-                if (isEn) "Next: ${n.subject} in $min min" else "Следующий — ${n.subject} через $min мин"
+                tr(
+                    lang,
+                    "Следующий — ${n.subject} через $min мин",
+                    "Next: ${n.subject} in $min min",
+                    "Келесі — ${n.subject} $min мин кейін",
+                    "Наступний — ${n.subject} через $min хв"
+                )
             }
-            1 -> if (isEn) "Next: ${n.subject} tomorrow at ${n.startTime}" else "Следующий — ${n.subject} завтра в ${n.startTime}"
-            else -> if (isEn) "Next: ${n.subject} (${state.nextDayName}) at ${n.startTime}" else "Следующий — ${n.subject} (${state.nextDayName}) в ${n.startTime}"
+            1 -> tr(
+                lang,
+                "Следующий — ${n.subject} завтра в ${n.startTime}",
+                "Next: ${n.subject} tomorrow at ${n.startTime}",
+                "Келесі — ${n.subject} ертең ${n.startTime}-да",
+                "Наступний — ${n.subject} завтра о ${n.startTime}"
+            )
+            else -> tr(
+                lang,
+                "Следующий — ${n.subject} (${state.nextDayName}) в ${n.startTime}",
+                "Next: ${n.subject} (${state.nextDayName}) at ${n.startTime}",
+                "Келесі — ${n.subject} (${state.nextDayName}) ${n.startTime}-да",
+                "Наступний — ${n.subject} (${state.nextDayName}) о ${n.startTime}"
+            )
         }
     }
 
@@ -509,8 +552,8 @@ object WidgetViews {
         }
     }
 
-    private fun todayList(today: List<WLesson>, isEn: Boolean): String {
-        if (today.isEmpty()) return if (isEn) "No classes today" else "Сегодня уроков нет"
+    private fun todayList(today: List<WLesson>, lang: String): String {
+        if (today.isEmpty()) return tr(lang, "Сегодня уроков нет", "No classes today", "Бүгін сабақ жоқ", "Сьогодні уроків немає")
         val cal = Calendar.getInstance()
         val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
             cal.get(Calendar.MINUTE) * 60 +
