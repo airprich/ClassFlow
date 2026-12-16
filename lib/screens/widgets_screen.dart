@@ -427,55 +427,6 @@ class _LiveWidgetPreview extends StatelessWidget {
   final Uint8List? nativeArtBytes;
 
   @override
-  void initState() {
-    super.initState();
-    _loadNativePreviewArt();
-  }
-
-  @override
-  void didUpdateWidget(covariant WidgetsScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.settings.themeSettings.widgetStyle !=
-            widget.settings.themeSettings.widgetStyle ||
-        oldWidget.settings.themeSettings.widgetAlpha !=
-            widget.settings.themeSettings.widgetAlpha) {
-      _loadNativePreviewArt();
-    }
-  }
-
-  Future<void> _loadNativePreviewArt() async {
-    final ts = widget.settings.themeSettings;
-    if (ts.widgetStyle == WidgetStyle.classic) {
-      if (mounted && _nativeArtBytes != null) {
-        setState(() {
-          _nativeArtBytes = null;
-          _nativeArtKey = '';
-        });
-      }
-      return;
-    }
-    final key = '${ts.widgetStyle.name}-${ts.widgetAlpha.toStringAsFixed(2)}';
-    if (key == _nativeArtKey) return;
-    try {
-      final bytes = await _channel.invokeMethod<Uint8List>(
-        'renderWidgetStyleArt',
-        {
-          'style': ts.widgetStyle.name,
-          'alpha': ts.widgetAlpha,
-          'widthDp': 320.0,
-          'heightDp': 150.0,
-        },
-      );
-      if (mounted && bytes != null) {
-        setState(() {
-          _nativeArtBytes = bytes;
-          _nativeArtKey = key;
-        });
-      }
-    } catch (_) {}
-  }
-
-  @override
   Widget build(BuildContext context) {
     final s = appSettings.themeSettings;
     final l = appSettings.l10n;
