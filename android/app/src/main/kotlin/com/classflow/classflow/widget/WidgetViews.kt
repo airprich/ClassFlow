@@ -66,19 +66,20 @@ object WidgetUpdater {
 
         for (id in ids) {
             val opts = mgr.getAppWidgetOptions(id)
-            val defaultW = when (kind) {
-                "2x2" -> 160
-                "lock" -> 180
-                else -> 320
+            val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val maxW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+            val minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            val maxH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            val (widthDp, heightDp) = if (minW > 0 && maxW > 0 && minH > 0 && maxH > 0) {
+                ((minW + maxW) / 2f).coerceAtLeast(80f) to ((minH + maxH) / 2f).coerceAtLeast(48f)
+            } else {
+                when (kind) {
+                    "2x2" -> 150f to 150f
+                    "4x4" -> 320f to 320f
+                    "lock" -> 160f to 70f
+                    else -> 320f to 150f
+                }
             }
-            val defaultH = when (kind) {
-                "2x2" -> 160
-                "4x4" -> 320
-                "lock" -> 64
-                else -> 130
-            }
-            val widthDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(80)
-            val heightDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(48)
 
             val bgBitmap = StyleArt.renderBackground(
                 style = theme.style,

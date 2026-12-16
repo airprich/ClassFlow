@@ -8,6 +8,7 @@ import '../theme/palettes.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
+import 'extra_games.dart';
 
 class GamesScreen extends StatefulWidget {
   final AppSettings settings;
@@ -24,61 +25,147 @@ class GamesScreen extends StatefulWidget {
 }
 
 class _GamesScreenState extends State<GamesScreen> {
-  int _activeGame = 0; // 0 = 2048, 1 = Minesweeper
+  int? _activeGame; // null = hub, 0..5 = game
 
   @override
   Widget build(BuildContext context) {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final ts = widget.settings.themeSettings;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Игры на перемене',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: p.onBg,
-                      ),
-                    ),
-                    Text(
-                      'Офлайн · Рекорды сохраняются',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: p.muted),
-                    ),
-                  ],
+
+    if (_activeGame != null) {
+      const titles = [
+        '2048',
+        'Сапёр',
+        'Реакция',
+        'Память',
+        'Быстрый счёт',
+        'Крестики-нолики',
+      ];
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: () => setState(() => _activeGame = null),
+                  icon: Icon(Icons.arrow_back_rounded, color: p.onBg),
                 ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 136,
-                child: PillSelector<int>(
-                  items: const [(0, '2048'), (1, 'Сапёр')],
-                  selected: _activeGame,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (v) => setState(() => _activeGame = v),
+                Expanded(
+                  child: Text(
+                    titles[_activeGame!],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: p.onBg,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: _activeGame == 0
-              ? _Game2048Widget(settings: widget.settings, storage: widget.storage)
-              : _GameMinesweeperWidget(
+          Expanded(
+            child: switch (_activeGame!) {
+              0 => _Game2048Widget(
                   settings: widget.settings, storage: widget.storage),
+              1 => _GameMinesweeperWidget(
+                  settings: widget.settings, storage: widget.storage),
+              2 => ReactionGameWidget(
+                  settings: widget.settings, storage: widget.storage),
+              3 => MemoryGameWidget(
+                  settings: widget.settings, storage: widget.storage),
+              4 => MathGameWidget(
+                  settings: widget.settings, storage: widget.storage),
+              _ => TicTacToeGameWidget(
+                  settings: widget.settings, storage: widget.storage),
+            },
+          ),
+        ],
+      );
+    }
+
+    final best2048 = widget.storage.load2048Best();
+    final bestReact = widget.storage.loadReactionBest();
+    final bestMath = widget.storage.loadMathBest();
+    final tttWins = widget.storage.loadTttWins();
+
+    final games = [
+      ('🧩', '2048', 'Собирай плитки до 2048', best2048 > 0 ? 'Рекорд: $best2048' : 'Офлайн'),
+      ('💣', 'Сапёр', '9×9 и 12×12 без спешки', 'Классика'),
+      ('⚡', 'Реакция', 'Соло и дуэль вдвоём', bestReact > 0 ? 'Рекорд: $bestReact мс' : '1 или 2 игрока'),
+      ('🧠', 'Память', 'Найди все пары карточек', '12 / 16 / 20 карт'),
+      ('➕', 'Быстрый счёт', 'Примеры за 30 секунд', bestMath > 0 ? 'Рекорд: $bestMath' : 'На скорость'),
+      ('❌', 'Крестики-нолики', 'Против ИИ или вдвоём', 'Побед: $tttWins'),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Text(
+          'Игры на перемене',
+          style: TextStyle(
+              fontSize: 19, fontWeight: FontWeight.w700, color: p.onBg),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '6 офлайн-игр · Рекорды сохраняются автоматически',
+          style: TextStyle(fontSize: 12.5, color: p.muted),
+        ),
+        const SizedBox(height: 12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.15,
+          ),
+          itemCount: games.length,
+          itemBuilder: (_, idx) {
+            final g = games[idx];
+            return GlassCard(
+              settings: ts,
+              palette: p,
+              padding: const EdgeInsets.all(14),
+              onTap: () => setState(() => _activeGame = idx),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(g.$1, style: const TextStyle(fontSize: 26)),
+                  const Spacer(),
+                  Text(
+                    g.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: p.onBg),
+                  ),
+                  Text(
+                    g.$3,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: p.muted),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    g.$4,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.readableAccent),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );

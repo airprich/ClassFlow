@@ -190,6 +190,23 @@ class StorageService {
   Future<void> saveGamesMuted(bool muted) =>
       _prefs.setBool(kGamesMutedKey, muted);
 
+  int loadReactionBest() => _prefs.getInt('classflow_reaction_best_v1') ?? 0;
+  Future<void> saveReactionBest(int ms) =>
+      _prefs.setInt('classflow_reaction_best_v1', ms);
+
+  int loadMemoryBest(int pairs) =>
+      _prefs.getInt('classflow_memory_best_${pairs}_v1') ?? 0;
+  Future<void> saveMemoryBest(int pairs, int moves) =>
+      _prefs.setInt('classflow_memory_best_${pairs}_v1', moves);
+
+  int loadMathBest() => _prefs.getInt('classflow_math_best_v1') ?? 0;
+  Future<void> saveMathBest(int score) =>
+      _prefs.setInt('classflow_math_best_v1', score);
+
+  int loadTttWins() => _prefs.getInt('classflow_ttt_wins_v1') ?? 0;
+  Future<void> saveTttWins(int wins) =>
+      _prefs.setInt('classflow_ttt_wins_v1', wins);
+
   Future<void> resetAllData() async {
     await _prefs.clear();
     try {
