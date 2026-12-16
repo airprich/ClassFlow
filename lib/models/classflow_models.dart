@@ -152,6 +152,7 @@ class AppSettings {
 
   final String appTitle;
   final String nickname;
+  final String appIconId;
 
   /// Legacy field used only for one-time migration into FlutterSecureStorage.
   final String legacyGeminiApiKey;
@@ -204,6 +205,7 @@ class AppSettings {
     this.notifyVibration = true,
     this.appTitle = 'ClassFlow',
     this.nickname = '',
+    this.appIconId = 'classic',
     this.legacyGeminiApiKey = '',
   });
 
@@ -254,6 +256,7 @@ class AppSettings {
     bool? notifyVibration,
     String? appTitle,
     String? nickname,
+    String? appIconId,
   }) {
     return AppSettings(
       themeSettings: themeSettings ?? this.themeSettings,
@@ -287,6 +290,7 @@ class AppSettings {
       notifyVibration: notifyVibration ?? this.notifyVibration,
       appTitle: appTitle ?? this.appTitle,
       nickname: nickname ?? this.nickname,
+      appIconId: appIconId ?? this.appIconId,
     );
   }
 
@@ -323,6 +327,7 @@ class AppSettings {
         'notifyVibration': notifyVibration,
         'appTitle': appTitle,
         'nickname': nickname,
+        'appIconId': appIconId,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -406,6 +411,7 @@ class AppSettings {
       notifyVibration: json['notifyVibration'] as bool? ?? defaults.notifyVibration,
       appTitle: (json['appTitle'] as String?) ?? defaults.appTitle,
       nickname: (json['nickname'] as String?) ?? defaults.nickname,
+      appIconId: (json['appIconId'] as String?) ?? defaults.appIconId,
       legacyGeminiApiKey: (json['geminiApiKey'] as String?) ?? '',
     );
   }

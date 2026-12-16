@@ -2,6 +2,7 @@ package com.classflow.classflow
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.os.Build
 import com.classflow.classflow.widget.Widget2x2
 import com.classflow.classflow.widget.Widget4x2
@@ -15,6 +16,14 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.classflow.app/widgets"
+
+    private val iconAliases = mapOf(
+        "classic" to "com.classflow.classflow.IconClassic",
+        "neon" to "com.classflow.classflow.IconNeon",
+        "cyber" to "com.classflow.classflow.IconCyber",
+        "gold" to "com.classflow.classflow.IconGold",
+        "newyear" to "com.classflow.classflow.IconNewYear"
+    )
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -46,6 +55,24 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                         result.success(false)
+                    }
+                    "setAppIcon" -> {
+                        val iconId = call.argument<String>("iconId") ?: "classic"
+                        val targetAlias = iconAliases[iconId] ?: iconAliases["classic"]!!
+                        val pm = packageManager
+                        for ((_, clsName) in iconAliases) {
+                            val state = if (clsName == targetAlias) {
+                                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            } else {
+                                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                            }
+                            pm.setComponentEnabledSetting(
+                                ComponentName(this, clsName),
+                                state,
+                                PackageManager.DONT_KILL_APP
+                            )
+                        }
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }

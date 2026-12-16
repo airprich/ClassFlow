@@ -9,9 +9,12 @@ import '../services/storage_service.dart';
 import '../theme/palettes.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
+import '../widgets/app_icon_preview.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
 import '../widgets/themed_background.dart';
+
+enum _SettingsSection { home, schedule, notifications, ai, icons, data }
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -42,19 +45,21 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const _channel = MethodChannel('com.classflow.app/widgets');
+
+  _SettingsSection? _activeSection;
   bool _testingApi = false;
   bool _loadingModels = false;
   String? _testResult;
   String? _detectHint;
   bool _obscureKey = true;
+  int _resetNonce = 0;
 
   late final TextEditingController _tokenCtrl;
   late final TextEditingController _baseUrlCtrl;
   late final TextEditingController _modelCtrl;
   late final TextEditingController _sysPromptCtrl;
   String _loadedProfileId = '';
-
-  int _resetNonce = 0;
 
   @override
   void initState() {
@@ -116,6 +121,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _updateActiveProfile(
           (p) => p.copyWith(provider: det.provider, baseUrl: newUrl));
     }
+  }
+
+  Future<void> _selectAppIcon(String iconId) async {
+    widget.onUpdateSettings(widget.settings.copyWith(appIconId: iconId));
+    try {
+      await _channel.invokeMethod<bool>('setAppIcon', {'iconId': iconId});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Иконка обновлена (лаунчер обновит её через пару секунд)'),
+          ),
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _addProfileDialog() async {
@@ -216,7 +235,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           final m = filtered[i];
                           return ListTile(
                             dense: true,
-                            title: Text(m, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            title: Text(m,
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
                             onTap: () {
                               _modelCtrl.text = m;
                               _updateActiveProfile((p) => p.copyWith(model: m));
@@ -239,9 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) {
-        setState(() => _testResult = e.toString());
-      }
+      if (mounted) setState(() => _testResult = e.toString());
     } finally {
       if (mounted) setState(() => _loadingModels = false);
     }
@@ -292,13 +310,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           FilledButton(
             onPressed: () {
               try {
-                final decoded = jsonDecode(ctrl.text.trim()) as Map<String, dynamic>;
+                final decoded =
+                    jsonDecode(ctrl.text.trim()) as Map<String, dynamic>;
                 final next = <WeekdayKey, List<LessonItem>>{};
                 for (final day in WeekdayKey.values) {
                   final list = decoded[day.name];
                   if (list is List) {
                     next[day] = list
-                        .map((e) => LessonItem.fromJson(e as Map<String, dynamic>))
+                        .map((e) =>
+                            LessonItem.fromJson(e as Map<String, dynamic>))
                         .toList();
                   } else {
                     next[day] = [];
@@ -322,639 +342,753 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  String _sectionTitle(_SettingsSection? sec) {
+    return switch (sec) {
+      null => 'Настройки',
+      _SettingsSection.home => 'Главный экран и часы',
+      _SettingsSection.schedule => 'Расписание и звонки',
+      _SettingsSection.notifications => 'Уведомления о звонке',
+      _SettingsSection.ai => 'ИИ-ассистент и чат',
+      _SettingsSection.icons => 'Иконка приложения',
+      _SettingsSection.data => 'Профиль и данные',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = activePalette(widget.settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final s = widget.settings;
     final ts = s.themeSettings;
-    final profile = s.activeAiProfile;
 
-    return ThemedBackground(
-      settings: ts,
-      palette: p,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(title: const Text('Настройки')),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+    return PopScope(
+      canPop: _activeSection == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _activeSection != null) {
+          setState(() => _activeSection = null);
+        }
+      },
+      child: ThemedBackground(
+        settings: ts,
+        palette: p,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            leading: _activeSection != null
+                ? IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => setState(() => _activeSection = null),
+                  )
+                : null,
+            title: Text(_sectionTitle(_activeSection)),
+          ),
+          body: AnimatedSwitcher(
+            duration: ts.animDuration(160),
+            child: _activeSection == null
+                ? _buildMenu(p, ts, s)
+                : _buildSectionBody(p, ts, s),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMenu(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final themeName = themeList
+        .firstWhere((t) => t.id == ts.themeId, orElse: () => themeList.first)
+        .name;
+    final iconName = kAppIcons
+        .firstWhere((i) => i.id == s.appIconId, orElse: () => kAppIcons.first)
+        .name;
+
+    final items = [
+      (
+        Icons.palette_outlined,
+        'Внешний вид и карточки',
+        'Тема ($themeName), цвет, скругление, шрифт',
+        widget.onOpenThemes,
+      ),
+      (
+        Icons.widgets_outlined,
+        'Виджеты рабочего стола',
+        'Стиль (${ts.widgetStyle.label}), размер, прозрачность',
+        widget.onOpenWidgets,
+      ),
+      (
+        Icons.app_shortcut_outlined,
+        'Иконка приложения',
+        '5 стилей, включая Новогоднюю ($iconName)',
+        () => setState(() => _activeSection = _SettingsSection.icons),
+      ),
+      (
+        Icons.access_time,
+        'Главный экран и часы',
+        'Секунды, формат 12/24, вид таймера, контраст',
+        () => setState(() => _activeSection = _SettingsSection.home),
+      ),
+      (
+        Icons.calendar_today_outlined,
+        'Расписание и звонки',
+        'Длительность урока, учебные дни, кабинет',
+        () => setState(() => _activeSection = _SettingsSection.schedule),
+      ),
+      (
+        Icons.notifications_active_outlined,
+        'Уведомления о звонке',
+        'Предупреждение, звук, вибрация',
+        () => setState(() => _activeSection = _SettingsSection.notifications),
+      ),
+      (
+        Icons.auto_awesome_outlined,
+        'ИИ-ассистент и чат',
+        'Провайдеры (OpenAI/Anthropic/Gemini), токены, чат',
+        () => setState(() => _activeSection = _SettingsSection.ai),
+      ),
+      (
+        Icons.storage_outlined,
+        'Профиль и данные',
+        'Имя, экспорт/импорт расписания, сброс',
+        () => setState(() => _activeSection = _SettingsSection.data),
+      ),
+    ];
+
+    return ListView(
+      key: const ValueKey('menu'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: items.map((item) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: GlassCard(
+            settings: ts,
+            palette: p,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            onTap: item.$4,
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: p.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(ts.radiusValue(12)),
+                  ),
+                  child: Icon(item.$1, color: p.readableAccent, size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: p.onBg),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.$3,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: p.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.chevron_right, color: p.muted),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildSectionBody(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return ListView(
+      key: ValueKey(_activeSection),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: switch (_activeSection!) {
+        _SettingsSection.icons => [_buildIconsSection(p, ts, s)],
+        _SettingsSection.home => [_buildHomeSection(p, ts, s)],
+        _SettingsSection.schedule => [_buildScheduleSection(p, ts, s)],
+        _SettingsSection.notifications => [_buildNotifSection(p, ts, s)],
+        _SettingsSection.ai => [
+            _buildAiSection(p, ts, s),
+            _buildChatSection(p, ts, s),
+          ],
+        _SettingsSection.data => [_buildDataSection(p, ts, s)],
+      },
+    );
+  }
+
+  Widget _buildIconsSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Выберите стиль иконки на рабочем столе Android',
+          style: TextStyle(fontSize: 13, color: p.muted),
+        ),
+        const SizedBox(height: 12),
+        ...kAppIcons.map((meta) {
+          final selected = s.appIconId == meta.id;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GlassCard(
+              settings: ts,
+              palette: p,
+              borderColor: selected ? p.accent : null,
+              padding: const EdgeInsets.all(14),
+              onTap: () => _selectAppIcon(meta.id),
+              child: Row(
+                children: [
+                  AppIconPreview(meta: meta, size: 54),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          meta.name,
+                          style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.onBg),
+                        ),
+                        Text(
+                          meta.subtitle,
+                          style: TextStyle(fontSize: 12.5, color: p.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    selected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    color: selected ? p.readableAccent : p.muted,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildHomeSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return _sectionCard(
+      p,
+      ts,
+      icon: Icons.home_outlined,
+      title: 'Главный экран и часы',
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Секунды на часах', style: TextStyle(color: p.onBg)),
+          value: s.showClockSeconds,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(showClockSeconds: v)),
+        ),
+        _label(p, 'Формат времени'),
+        PillSelector<ClockFormat>(
+          items: const [
+            (ClockFormat.h24, '24 часа'),
+            (ClockFormat.h12, '12 часов'),
+          ],
+          selected: s.clockFormat,
+          settings: ts,
+          palette: p,
+          onSelect: (v) => widget.onUpdateSettings(s.copyWith(clockFormat: v)),
+        ),
+        const SizedBox(height: 12),
+        _label(p, 'Вид таймера'),
+        PillSelector<TimerStyle>(
+          items: const [
+            (TimerStyle.circle, 'Круг'),
+            (TimerStyle.bar, 'Полоса'),
+          ],
+          selected: s.timerStyle,
+          settings: ts,
+          palette: p,
+          onSelect: (v) => widget.onUpdateSettings(s.copyWith(timerStyle: v)),
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Повышенный контраст', style: TextStyle(color: p.onBg)),
+          value: s.highContrast,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(highContrast: v)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildScheduleSection(
+      ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return _sectionCard(
+      p,
+      ts,
+      icon: Icons.calendar_today_outlined,
+      title: 'Расписание и звонки',
+      children: [
+        Row(
           children: [
-            // Быстрые переходы: Оформление и Виджеты
-            Row(
-              children: [
-                Expanded(
-                  child: GlassCard(
-                    settings: ts,
-                    palette: p,
-                    padding: const EdgeInsets.all(14),
-                    onTap: widget.onOpenThemes,
-                    child: Row(
-                      children: [
-                        Icon(Icons.palette_outlined,
-                            color: p.readableAccent, size: 22),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Оформление',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.onBg)),
-                              Text(
-                                  themeList
-                                      .firstWhere((t) => t.id == ts.themeId,
-                                          orElse: () => themeList.first)
-                                      .name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style:
-                                      TextStyle(fontSize: 12, color: p.muted)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: GlassCard(
-                    settings: ts,
-                    palette: p,
-                    padding: const EdgeInsets.all(14),
-                    onTap: widget.onOpenWidgets,
-                    child: Row(
-                      children: [
-                        Icon(Icons.widgets_outlined,
-                            color: p.readableAccent, size: 22),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Виджеты',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.onBg)),
-                              Text(ts.widgetStyle.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style:
-                                      TextStyle(fontSize: 12, color: p.muted)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+            Expanded(
+              child: TextFormField(
+                key: ValueKey('bell-$_resetNonce'),
+                initialValue: s.bellStartTime,
+                decoration: const InputDecoration(labelText: '1 урок (ЧЧ:ММ)'),
+                onChanged: (v) =>
+                    widget.onUpdateSettings(s.copyWith(bellStartTime: v)),
+              ),
             ),
-            const SizedBox(height: 12),
-
-            // 1. Главный экран
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.home_outlined,
-              title: 'Главный экран',
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Секунды на часах',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.showClockSeconds,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(showClockSeconds: v)),
-                ),
-                _label(p, 'Формат времени'),
-                PillSelector<ClockFormat>(
-                  items: const [
-                    (ClockFormat.h24, '24 часа'),
-                    (ClockFormat.h12, '12 часов'),
-                  ],
-                  selected: s.clockFormat,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (v) =>
-                      widget.onUpdateSettings(s.copyWith(clockFormat: v)),
-                ),
-                const SizedBox(height: 12),
-                _label(p, 'Вид таймера'),
-                PillSelector<TimerStyle>(
-                  items: const [
-                    (TimerStyle.circle, 'Круг'),
-                    (TimerStyle.bar, 'Полоса'),
-                  ],
-                  selected: s.timerStyle,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (v) =>
-                      widget.onUpdateSettings(s.copyWith(timerStyle: v)),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Повышенный контраст',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.highContrast,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(highContrast: v)),
-                ),
-              ],
-            ),
-
-            // 2. Расписание
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.calendar_today_outlined,
-              title: 'Расписание',
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: ValueKey('bell-$_resetNonce'),
-                        initialValue: s.bellStartTime,
-                        decoration:
-                            const InputDecoration(labelText: '1 урок (ЧЧ:ММ)'),
-                        onChanged: (v) => widget
-                            .onUpdateSettings(s.copyWith(bellStartTime: v)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: '${s.lessonDurationMin}',
-                        keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Урок (мин)'),
-                        onChanged: (v) {
-                          final n = int.tryParse(v);
-                          if (n != null && n >= 15 && n <= 90) {
-                            widget.onUpdateSettings(
-                                s.copyWith(lessonDurationMin: n));
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  initialValue: '${s.breakDurationMin}',
-                  keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'Перемена (мин)'),
-                  onChanged: (v) {
-                    final n = int.tryParse(v);
-                    if (n != null && n >= 5 && n <= 60) {
-                      widget.onUpdateSettings(s.copyWith(breakDurationMin: n));
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                _label(p, 'Учебные дни недели'),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: kWeekdays.map((wd) {
-                    final active = s.studyDays.contains(wd.key);
-                    return FilterChip(
-                      label: Text(wd.short),
-                      selected: active,
-                      onSelected: (sel) {
-                        final next = List<WeekdayKey>.from(s.studyDays);
-                        if (sel && !next.contains(wd.key)) {
-                          next.add(wd.key);
-                        } else if (!sel && next.length > 1) {
-                          next.remove(wd.key);
-                        }
-                        widget.onUpdateSettings(s.copyWith(studyDays: next));
-                      },
-                    );
-                  }).toList(),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Показывать кабинет',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.showRoom,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(showRoom: v)),
-                ),
-                FilledButton.tonal(
-                  onPressed: () {
-                    widget.onApplyBells(generateBellsFromSettings(s));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Звонки пересчитаны')),
-                    );
-                  },
-                  child: const Text('Применить звонки к расписанию'),
-                ),
-              ],
-            ),
-
-            // 3. Уведомления
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.notifications_active_outlined,
-              title: 'Уведомления о звонке',
-              children: [
-                _label(p, 'Предупреждать заранее'),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [0, 1, 2, 3, 5, 10].map((min) {
-                    return ChoiceChip(
-                      label: Text(min == 0 ? 'Выкл' : '$min мин'),
-                      selected: s.notifyBeforeBellMin == min,
-                      onSelected: (_) => widget.onUpdateSettings(
-                          s.copyWith(notifyBeforeBellMin: min)),
-                    );
-                  }).toList(),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Звук', style: TextStyle(color: p.onBg)),
-                  value: s.notifySound,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(notifySound: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Вибрация', style: TextStyle(color: p.onBg)),
-                  value: s.notifyVibration,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(notifyVibration: v)),
-                ),
-              ],
-            ),
-
-            // 4. Универсальный ИИ-ассистент
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.auto_awesome_outlined,
-              title: 'ИИ-ассистент',
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: profile.id,
-                        isExpanded: true,
-                        decoration:
-                            const InputDecoration(labelText: 'Профиль подключения'),
-                        items: s.aiProfiles
-                            .map((pr) => DropdownMenuItem(
-                                  value: pr.id,
-                                  child: Text(pr.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                ))
-                            .toList(),
-                        onChanged: (id) {
-                          if (id != null) {
-                            widget.onUpdateSettings(
-                                s.copyWith(activeAiProfileId: id));
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton.outlined(
-                      onPressed: _addProfileDialog,
-                      tooltip: 'Добавить профиль',
-                      icon: const Icon(Icons.add),
-                    ),
-                    if (s.aiProfiles.length > 1)
-                      IconButton.outlined(
-                        onPressed: _deleteCurrentProfile,
-                        tooltip: 'Удалить профиль',
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _tokenCtrl,
-                  obscureText: _obscureKey,
-                  decoration: InputDecoration(
-                    labelText: 'API-токен (хранится защищённо)',
-                    hintText: 'AIza... / sk-... / gsk_...',
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureKey
-                          ? Icons.visibility
-                          : Icons.visibility_off),
-                      onPressed: () =>
-                          setState(() => _obscureKey = !_obscureKey),
-                    ),
-                  ),
-                  onChanged: _onTokenChanged,
-                ),
-                if (_detectHint != null) ...[
-                  const SizedBox(height: 6),
-                  Text(_detectHint!,
-                      style: TextStyle(fontSize: 12, color: p.readableAccent)),
-                ],
-                const SizedBox(height: 12),
-                _label(p, 'Формат API провайдера'),
-                PillSelector<AiProviderType>(
-                  items: AiProviderType.values
-                      .map((e) => (e, e.label))
-                      .toList(),
-                  selected: profile.provider,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (prov) {
-                    _baseUrlCtrl.text = prov.defaultBaseUrl;
-                    _updateActiveProfile((pr) => pr.copyWith(
-                        provider: prov, baseUrl: prov.defaultBaseUrl));
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _baseUrlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Base URL (можно локальный сервер)',
-                    hintText: 'https://api.openai.com/v1',
-                  ),
-                  onChanged: (v) =>
-                      _updateActiveProfile((pr) => pr.copyWith(baseUrl: v.trim())),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _modelCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Модель (вручную или из списка)',
-                          hintText: 'gpt-4o-mini / claude-3-5-sonnet...',
-                        ),
-                        onChanged: (v) =>
-                            _updateActiveProfile((pr) => pr.copyWith(model: v.trim())),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: _loadingModels ? null : _pickModelFromApi,
-                      icon: _loadingModels
-                          ? const SizedBox(
-                              width: 15,
-                              height: 15,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.list_alt, size: 18),
-                      label: const Text('Список'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _sysPromptCtrl,
-                  maxLines: 3,
-                  decoration:
-                      const InputDecoration(labelText: 'Системный промпт'),
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(aiSystemPrompt: v)),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _label(p, 'Temperature'),
-                    Text(s.aiTemperature.toStringAsFixed(1),
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: p.readableAccent)),
-                  ],
-                ),
-                Slider(
-                  value: s.aiTemperature,
-                  min: 0.0,
-                  max: 1.5,
-                  divisions: 15,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(aiTemperature: v)),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _label(p, 'Макс. токенов ответа'),
-                    Text('${s.aiMaxTokens}',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: p.readableAccent)),
-                  ],
-                ),
-                Slider(
-                  value: s.aiMaxTokens.toDouble(),
-                  min: 256,
-                  max: 8192,
-                  divisions: 31,
-                  onChanged: (v) => widget
-                      .onUpdateSettings(s.copyWith(aiMaxTokens: v.round())),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _label(p, 'Длина контекста (сообщений)'),
-                    Text('${s.aiContextLength}',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: p.readableAccent)),
-                  ],
-                ),
-                Slider(
-                  value: s.aiContextLength.toDouble(),
-                  min: 2,
-                  max: 30,
-                  divisions: 14,
-                  onChanged: (v) => widget
-                      .onUpdateSettings(s.copyWith(aiContextLength: v.round())),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Потоковый вывод (Streaming)',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.aiStreaming,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(aiStreaming: v)),
-                ),
-                _label(p, 'Обращение'),
-                PillSelector<String>(
-                  items: const [
-                    ('ty', 'На «ты»'),
-                    ('vy', 'На «вы»'),
-                  ],
-                  selected: s.aiAddressStyle,
-                  settings: ts,
-                  palette: p,
-                  onSelect: (v) =>
-                      widget.onUpdateSettings(s.copyWith(aiAddressStyle: v)),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: _testingApi ? null : _testConnection,
-                  icon: _testingApi
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.wifi_tethering, size: 18),
-                  label: const Text('Проверить связь'),
-                ),
-                if (_testResult != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_testResult!,
-                      style: TextStyle(fontSize: 12.5, color: p.muted)),
-                ],
-              ],
-            ),
-
-            // 5. Настройки чата
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.chat_bubble_outline,
-              title: 'Чат',
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _label(p, 'Размер шрифта в чате'),
-                    Text('${s.chatFontSize.round()} sp',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: p.readableAccent)),
-                  ],
-                ),
-                Slider(
-                  value: s.chatFontSize,
-                  min: 12.0,
-                  max: 20.0,
-                  divisions: 8,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(chatFontSize: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Отправка по Enter',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.chatSendOnEnter,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(chatSendOnEnter: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Сохранять историю чата',
-                      style: TextStyle(color: p.onBg)),
-                  value: s.chatSaveHistory,
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(chatSaveHistory: v)),
-                ),
-              ],
-            ),
-
-            // 6. Данные и профиль
-            _sectionCard(
-              p,
-              ts,
-              icon: Icons.storage_outlined,
-              title: 'Данные и профиль',
-              children: [
-                TextFormField(
-                  key: ValueKey('title-$_resetNonce'),
-                  initialValue: s.appTitle,
-                  decoration:
-                      const InputDecoration(labelText: 'Название приложения'),
-                  onChanged: (v) => widget.onUpdateSettings(
-                      s.copyWith(appTitle: v.trim().isEmpty ? 'ClassFlow' : v)),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: ValueKey('nick-$_resetNonce'),
-                  initialValue: s.nickname,
-                  decoration:
-                      const InputDecoration(labelText: 'Ваше имя / никнейм'),
-                  onChanged: (v) =>
-                      widget.onUpdateSettings(s.copyWith(nickname: v)),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _exportSchedule,
-                        icon: const Icon(Icons.upload_outlined, size: 18),
-                        label: const Text('Экспорт'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _importScheduleDialog,
-                        icon: const Icon(Icons.download_outlined, size: 18),
-                        label: const Text('Импорт'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFEF4444),
-                    ),
-                    onPressed: () {
-                      showDialog<void>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title:
-                              const Text('Сбросить все настройки и данные?'),
-                          content: const Text(
-                              'Будут сброшены темы, расписание, токены, рекорды и история чата.'),
-                          actions: [
-                            TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: const Text('Отмена')),
-                            FilledButton(
-                              onPressed: () {
-                                Navigator.pop(ctx);
-                                widget.onResetAll();
-                                setState(() {
-                                  _resetNonce++;
-                                  _sysPromptCtrl.text =
-                                      const AppSettings().aiSystemPrompt;
-                                });
-                                _syncControllersFromProfile();
-                              },
-                              child: const Text('Сбросить'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.restore),
-                    label: const Text('Сбросить настройки'),
-                  ),
-                ),
-              ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextFormField(
+                key: ValueKey('dur-$_resetNonce'),
+                initialValue: '${s.lessonDurationMin}',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Урок (мин)'),
+                onChanged: (v) {
+                  final n = int.tryParse(v);
+                  if (n != null && n >= 15 && n <= 90) {
+                    widget.onUpdateSettings(s.copyWith(lessonDurationMin: n));
+                  }
+                },
+              ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: ValueKey('brk-$_resetNonce'),
+          initialValue: '${s.breakDurationMin}',
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Перемена (мин)'),
+          onChanged: (v) {
+            final n = int.tryParse(v);
+            if (n != null && n >= 5 && n <= 60) {
+              widget.onUpdateSettings(s.copyWith(breakDurationMin: n));
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        _label(p, 'Учебные дни недели'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: kWeekdays.map((wd) {
+            final active = s.studyDays.contains(wd.key);
+            return FilterChip(
+              label: Text(wd.short),
+              selected: active,
+              onSelected: (sel) {
+                final next = List<WeekdayKey>.from(s.studyDays);
+                if (sel && !next.contains(wd.key)) {
+                  next.add(wd.key);
+                } else if (!sel && next.length > 1) {
+                  next.remove(wd.key);
+                }
+                widget.onUpdateSettings(s.copyWith(studyDays: next));
+              },
+            );
+          }).toList(),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Показывать кабинет', style: TextStyle(color: p.onBg)),
+          value: s.showRoom,
+          onChanged: (v) => widget.onUpdateSettings(s.copyWith(showRoom: v)),
+        ),
+        FilledButton.tonal(
+          onPressed: () {
+            widget.onApplyBells(generateBellsFromSettings(s));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Звонки пересчитаны')),
+            );
+          },
+          child: const Text('Применить звонки к расписанию'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNotifSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return _sectionCard(
+      p,
+      ts,
+      icon: Icons.notifications_active_outlined,
+      title: 'Уведомления о звонке',
+      children: [
+        _label(p, 'Предупреждать заранее'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [0, 1, 2, 3, 5, 10].map((min) {
+            return ChoiceChip(
+              label: Text(min == 0 ? 'Выкл' : '$min мин'),
+              selected: s.notifyBeforeBellMin == min,
+              onSelected: (_) =>
+                  widget.onUpdateSettings(s.copyWith(notifyBeforeBellMin: min)),
+            );
+          }).toList(),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Звук', style: TextStyle(color: p.onBg)),
+          value: s.notifySound,
+          onChanged: (v) => widget.onUpdateSettings(s.copyWith(notifySound: v)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Вибрация', style: TextStyle(color: p.onBg)),
+          value: s.notifyVibration,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(notifyVibration: v)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAiSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final profile = s.activeAiProfile;
+    return _sectionCard(
+      p,
+      ts,
+      icon: Icons.auto_awesome_outlined,
+      title: 'Подключение ИИ',
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: profile.id,
+                isExpanded: true,
+                decoration:
+                    const InputDecoration(labelText: 'Профиль подключения'),
+                items: s.aiProfiles
+                    .map((pr) => DropdownMenuItem(
+                          value: pr.id,
+                          child: Text(pr.name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (id) {
+                  if (id != null) {
+                    widget.onUpdateSettings(s.copyWith(activeAiProfileId: id));
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton.outlined(
+              onPressed: _addProfileDialog,
+              tooltip: 'Добавить профиль',
+              icon: const Icon(Icons.add),
+            ),
+            if (s.aiProfiles.length > 1)
+              IconButton.outlined(
+                onPressed: _deleteCurrentProfile,
+                tooltip: 'Удалить профиль',
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _tokenCtrl,
+          obscureText: _obscureKey,
+          decoration: InputDecoration(
+            labelText: 'API-токен (хранится защищённо)',
+            hintText: 'AIza... / sk-... / gsk_...',
+            suffixIcon: IconButton(
+              icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
+              onPressed: () => setState(() => _obscureKey = !_obscureKey),
+            ),
+          ),
+          onChanged: _onTokenChanged,
+        ),
+        if (_detectHint != null) ...[
+          const SizedBox(height: 6),
+          Text(_detectHint!,
+              style: TextStyle(fontSize: 12, color: p.readableAccent)),
+        ],
+        const SizedBox(height: 12),
+        _label(p, 'Формат API провайдера'),
+        PillSelector<AiProviderType>(
+          items: AiProviderType.values.map((e) => (e, e.label)).toList(),
+          selected: profile.provider,
+          settings: ts,
+          palette: p,
+          onSelect: (prov) {
+            _baseUrlCtrl.text = prov.defaultBaseUrl;
+            _updateActiveProfile(
+                (pr) => pr.copyWith(provider: prov, baseUrl: prov.defaultBaseUrl));
+          },
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _baseUrlCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Base URL (можно локальный сервер)',
+            hintText: 'https://api.openai.com/v1',
+          ),
+          onChanged: (v) =>
+              _updateActiveProfile((pr) => pr.copyWith(baseUrl: v.trim())),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _modelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Модель',
+                  hintText: 'gpt-4o-mini / claude...',
+                ),
+                onChanged: (v) =>
+                    _updateActiveProfile((pr) => pr.copyWith(model: v.trim())),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: _loadingModels ? null : _pickModelFromApi,
+              icon: _loadingModels
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.list_alt, size: 18),
+              label: const Text('Список'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _sysPromptCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Системный промпт'),
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(aiSystemPrompt: v)),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _label(p, 'Temperature'),
+            Text(s.aiTemperature.toStringAsFixed(1),
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: p.readableAccent)),
+          ],
+        ),
+        Slider(
+          value: s.aiTemperature,
+          min: 0.0,
+          max: 1.5,
+          divisions: 15,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(aiTemperature: v)),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _label(p, 'Макс. токенов ответа'),
+            Text('${s.aiMaxTokens}',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: p.readableAccent)),
+          ],
+        ),
+        Slider(
+          value: s.aiMaxTokens.toDouble(),
+          min: 256,
+          max: 8192,
+          divisions: 31,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(aiMaxTokens: v.round())),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _label(p, 'Длина контекста (сообщений)'),
+            Text('${s.aiContextLength}',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: p.readableAccent)),
+          ],
+        ),
+        Slider(
+          value: s.aiContextLength.toDouble(),
+          min: 2,
+          max: 30,
+          divisions: 14,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(aiContextLength: v.round())),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Потоковый вывод (Streaming)',
+              style: TextStyle(color: p.onBg)),
+          value: s.aiStreaming,
+          onChanged: (v) => widget.onUpdateSettings(s.copyWith(aiStreaming: v)),
+        ),
+        _label(p, 'Обращение'),
+        PillSelector<String>(
+          items: const [('ty', 'На «ты»'), ('vy', 'На «вы»')],
+          selected: s.aiAddressStyle,
+          settings: ts,
+          palette: p,
+          onSelect: (v) =>
+              widget.onUpdateSettings(s.copyWith(aiAddressStyle: v)),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: _testingApi ? null : _testConnection,
+          icon: _testingApi
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.wifi_tethering, size: 18),
+          label: const Text('Проверить связь'),
+        ),
+        if (_testResult != null) ...[
+          const SizedBox(height: 8),
+          Text(_testResult!, style: TextStyle(fontSize: 12.5, color: p.muted)),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildChatSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return _sectionCard(
+      p,
+      ts,
+      icon: Icons.chat_bubble_outline,
+      title: 'Чат',
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _label(p, 'Размер шрифта в чате'),
+            Text('${s.chatFontSize.round()} sp',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: p.readableAccent)),
+          ],
+        ),
+        Slider(
+          value: s.chatFontSize,
+          min: 12.0,
+          max: 20.0,
+          divisions: 8,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(chatFontSize: v)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Отправка по Enter', style: TextStyle(color: p.onBg)),
+          value: s.chatSendOnEnter,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(chatSendOnEnter: v)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Сохранять историю чата', style: TextStyle(color: p.onBg)),
+          value: s.chatSaveHistory,
+          onChanged: (v) =>
+              widget.onUpdateSettings(s.copyWith(chatSaveHistory: v)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDataSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    return _sectionCard(
+      p,
+      ts,
+      icon: Icons.storage_outlined,
+      title: 'Профиль и данные',
+      children: [
+        TextFormField(
+          key: ValueKey('title-$_resetNonce'),
+          initialValue: s.appTitle,
+          decoration: const InputDecoration(labelText: 'Название приложения'),
+          onChanged: (v) => widget.onUpdateSettings(
+              s.copyWith(appTitle: v.trim().isEmpty ? 'ClassFlow' : v)),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: ValueKey('nick-$_resetNonce'),
+          initialValue: s.nickname,
+          decoration: const InputDecoration(labelText: 'Ваше имя / никнейм'),
+          onChanged: (v) => widget.onUpdateSettings(s.copyWith(nickname: v)),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _exportSchedule,
+                icon: const Icon(Icons.upload_outlined, size: 18),
+                label: const Text('Экспорт'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _importScheduleDialog,
+                icon: const Icon(Icons.download_outlined, size: 18),
+                label: const Text('Импорт'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFEF4444),
+            ),
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Сбросить все настройки и данные?'),
+                  content: const Text(
+                      'Будут сброшены темы, расписание, токены, рекорды и история чата.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Отмена')),
+                    FilledButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        widget.onResetAll();
+                        setState(() {
+                          _resetNonce++;
+                          _sysPromptCtrl.text =
+                              const AppSettings().aiSystemPrompt;
+                        });
+                        _syncControllersFromProfile();
+                      },
+                      child: const Text('Сбросить'),
+                    ),
+                  ],
+                ),
+              );
+            },
+            icon: const Icon(Icons.restore),
+            label: const Text('Сбросить настройки'),
+          ),
+        ),
+      ],
     );
   }
 
