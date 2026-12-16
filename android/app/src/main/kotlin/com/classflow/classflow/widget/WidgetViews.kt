@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
@@ -100,21 +101,24 @@ object WidgetUpdater {
         for (cls in providers) {
             val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
             for (id in ids) {
-                val dims = dimsFor(mgr, id, cls)
+                val dims = dimsFor(context, mgr, id, cls)
                 mgr.updateAppWidget(id, WidgetViews.build(context, cls, state, look, dims))
             }
         }
         WidgetEngine.scheduleBoundaryUpdate(context, state.nextBoundaryMs)
     }
 
-    private fun dimsFor(mgr: AppWidgetManager, id: Int, cls: Class<*>): WidgetDims {
+    private fun dimsFor(context: Context, mgr: AppWidgetManager, id: Int, cls: Class<*>): WidgetDims {
         val o = mgr.getAppWidgetOptions(id)
         val minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val maxW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
         val minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
         val maxH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val isLand = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (minW > 0 && maxW > 0 && minH > 0 && maxH > 0) {
-            return WidgetDims((minW + maxW) / 2f, (minH + maxH) / 2f)
+            val w = if (isLand) maxW.toFloat() else minW.toFloat()
+            val h = if (isLand) minH.toFloat() else maxH.toFloat()
+            return WidgetDims(w.coerceAtLeast(60f), h.coerceAtLeast(44f))
         }
         return when (cls) {
             Widget4x2::class.java -> WidgetDims(320f, 150f)
@@ -245,7 +249,12 @@ object WidgetViews {
         }
         v.setImageViewBitmap(R.id.w_bg, bg)
 
-        val secondary = (look.textColor and 0x00FFFFFF) or (0xCC shl 24)
+        val styled = look.style != NativeWidgetStyle.CLASSIC
+        val spec = StyleSpecs.of(look.style).recolored(look.customText)
+
+        val primaryColor = if (styled) spec.text else look.textColor
+        val secondaryColor = if (styled) spec.sub else (look.textColor and 0x00FFFFFF) or (0xCC shl 24)
+        val titleColor = if (styled) spec.title else primaryColor
         val fields = when (size) {
             1 -> WIDE
             2 -> BIG
@@ -254,11 +263,24 @@ object WidgetViews {
         }
         for (t in fields) {
             v.setTextViewTextSize(t.id, TypedValue.COMPLEX_UNIT_SP, t.sp * look.textScale)
-            v.setTextColor(t.id, if (t.primary) look.textColor else secondary)
+            val color = when {
+                t.id == R.id.w_title -> titleColor
+                t.primary -> primaryColor
+                else -> secondaryColor
+            }
+            v.setTextColor(t.id, color)
         }
 
-        val family = StyleSpecs.of(look.style).family.takeIf { look.style != NativeWidgetStyle.CLASSIC }
-            ?: look.fontFamily
+        if (styled && spec.chipRes != 0) {
+            val density = context.resources.displayMetrics.density
+            v.setInt(R.id.w_title, "setBackgroundResource", spec.chipRes)
+            v.setViewPadding(R.id.w_title, (10f * density).toInt(), (3f * density).toInt(), (10f * density).toInt(), (3f * density).toInt())
+        } else {
+            v.setInt(R.id.w_title, "setBackgroundResource", 0)
+            v.setViewPadding(R.id.w_title, 0, 0, 0, 0)
+        }
+
+        val family = spec.family.takeIf { styled } ?: look.fontFamily
         text(v, R.id.w_chip, chip, family)
         text(v, R.id.w_title, title, family)
         text(v, R.id.w_caption, caption, family)
@@ -493,7 +515,7 @@ object WidgetViews {
         val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
             cal.get(Calendar.MINUTE) * 60 +
             cal.get(Calendar.SECOND)
-        return today.take(7).joinToString("\n") { s ->
+        return today.joinToString("\n") { s ->
             val current = nowSec in s.startSec until s.endSec
             val mark = if (current) "▸" else "  "
             "$mark ${s.number}. ${s.subject}  ${s.startTime}"

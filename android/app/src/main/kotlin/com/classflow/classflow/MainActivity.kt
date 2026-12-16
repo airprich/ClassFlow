@@ -18,6 +18,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.classflow.classflow.widget.NativeWidgetStyle
+import com.classflow.classflow.widget.RightKind
 import com.classflow.classflow.widget.StyleArt
 import com.classflow.classflow.widget.StyleSpecs
 import com.classflow.classflow.widget.Widget2x2
@@ -127,12 +128,15 @@ class MainActivity : FlutterActivity() {
                     }
                     "renderWidgetStyleArt" -> {
                         val styleId = call.argument<String>("style") ?: "neon"
+                        val sizeKind = call.argument<String>("size") ?: "4x2"
                         val alpha = ((call.argument<Double>("alpha") ?: 1.0) * 255.0).toInt().coerceIn(0, 255)
                         val wDp = (call.argument<Double>("widthDp") ?: 320.0).toFloat()
                         val hDp = (call.argument<Double>("heightDp") ?: 150.0).toFloat()
                         val style = NativeWidgetStyle.fromId(styleId)
                         val spec = StyleSpecs.of(style)
-                        val bmp = StyleArt.background(style, WidgetDims(wDp, hDp), alpha, spec.right, spec.bottomRow)
+                        val right = if (sizeKind == "4x2") spec.right else RightKind.NONE
+                        val bottom = if (sizeKind == "4x2") spec.bottomRow else false
+                        val bmp = StyleArt.background(style, WidgetDims(wDp, hDp), alpha, right, bottom)
                         val baos = ByteArrayOutputStream()
                         bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
                         bmp.recycle()
