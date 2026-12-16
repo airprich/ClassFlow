@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/classflow_models.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
@@ -24,7 +25,33 @@ class HomeScreen extends StatelessWidget {
     required this.onToggleHomework,
   });
 
-  String _formatDateRu(DateTime d) {
+  String _formatDate(DateTime d, AppL10n l) {
+    if (l.isEn) {
+      const weekdays = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ];
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      return '${weekdays[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
+    }
     const weekdays = [
       'Понедельник',
       'Вторник',
@@ -99,7 +126,7 @@ class HomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _formatDateRu(now),
+                  _formatDate(now, settings.l10n),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

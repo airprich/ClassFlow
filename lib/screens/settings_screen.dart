@@ -8,6 +8,7 @@ import '../models/theme_settings.dart';
 import '../services/ai_service.dart';
 import '../services/storage_service.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/app_icon_preview.dart';
@@ -343,16 +344,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  String _sectionTitle(_SettingsSection? sec) {
+  String _sectionTitle(_SettingsSection? sec, AppL10n l) {
     return switch (sec) {
-      null => 'Настройки',
-      _SettingsSection.fonts => 'Шрифты',
-      _SettingsSection.home => 'Главный экран и часы',
-      _SettingsSection.schedule => 'Расписание и звонки',
-      _SettingsSection.notifications => 'Уведомления о звонке',
-      _SettingsSection.ai => 'ИИ-ассистент и чат',
-      _SettingsSection.icons => 'Иконка приложения',
-      _SettingsSection.data => 'Профиль и данные',
+      null => l.t('Настройки', 'Settings'),
+      _SettingsSection.fonts => l.t('Шрифты', 'Fonts'),
+      _SettingsSection.home => l.t('Главный экран и часы', 'Home & Clock'),
+      _SettingsSection.schedule => l.t('Расписание и звонки', 'Schedule & Bells'),
+      _SettingsSection.notifications => l.t('Уведомления о звонке', 'Bell Notifications'),
+      _SettingsSection.ai => l.t('ИИ-ассистент и чат', 'AI Assistant & Chat'),
+      _SettingsSection.icons => l.t('Иконка приложения', 'App Icon'),
+      _SettingsSection.data => l.t('Профиль и данные', 'Profile & Data'),
     };
   }
 
@@ -362,6 +363,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         platformBrightness: MediaQuery.platformBrightnessOf(context));
     final s = widget.settings;
     final ts = s.themeSettings;
+    final l = s.l10n;
 
     return PopScope(
       canPop: _activeSection == null,
@@ -382,7 +384,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () => setState(() => _activeSection = null),
                   )
                 : null,
-            title: Text(_sectionTitle(_activeSection)),
+            title: Text(_sectionTitle(_activeSection, l)),
           ),
           body: AnimatedSwitcher(
             duration: ts.animDuration(160),
@@ -396,6 +398,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildMenu(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     final themeName = themeList
         .firstWhere((t) => t.id == ts.themeId, orElse: () => themeList.first)
         .name;
@@ -406,58 +409,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final items = [
       (
         Icons.palette_outlined,
-        'Внешний вид и карточки',
-        'Тема ($themeName), цвет, скругление',
+        l.t('Внешний вид и карточки', 'Appearance & Cards'),
+        l.t('Тема ($themeName), цвет, скругление',
+            'Theme ($themeName), accent, radius'),
         widget.onOpenThemes,
       ),
       (
         Icons.font_download_outlined,
-        'Шрифты',
+        l.t('Шрифты', 'Fonts'),
         ts.font == ThemeFontChoice.custom && ts.customFontName.isNotEmpty
-            ? 'Свой: ${ts.customFontName}'
-            : '${ts.font.label} · свои .ttf / .otf',
+            ? l.t('Свой: ${ts.customFontName}', 'Custom: ${ts.customFontName}')
+            : l.t('${ts.font.label} · свои .ttf / .otf',
+                '${ts.font.label} · custom .ttf / .otf'),
         () => setState(() => _activeSection = _SettingsSection.fonts),
       ),
       (
         Icons.widgets_outlined,
-        'Виджеты рабочего стола',
-        'Стиль (${ts.widgetStyle.label}), размер, прозрачность',
+        l.t('Виджеты рабочего стола', 'Home Screen Widgets'),
+        l.t('Стиль (${ts.widgetStyle.label}), размер, прозрачность',
+            'Style (${ts.widgetStyle.label}), size, opacity'),
         widget.onOpenWidgets,
       ),
       (
         Icons.app_shortcut_outlined,
-        'Иконка приложения',
-        '5 стилей, включая Новогоднюю ($iconName)',
+        l.t('Иконка приложения', 'App Icon'),
+        l.t('5 стилей, включая Новогоднюю ($iconName)',
+            '5 styles, including New Year ($iconName)'),
         () => setState(() => _activeSection = _SettingsSection.icons),
       ),
       (
         Icons.access_time,
-        'Главный экран и часы',
-        'Секунды, формат 12/24, вид таймера, контраст',
+        l.t('Главный экран и часы', 'Home & Clock'),
+        l.t('Секунды, формат 12/24, вид таймера, контраст',
+            'Seconds, 12/24h format, timer style, contrast'),
         () => setState(() => _activeSection = _SettingsSection.home),
       ),
       (
         Icons.calendar_today_outlined,
-        'Расписание и звонки',
-        'Длительность урока, учебные дни, кабинет',
+        l.t('Расписание и звонки', 'Schedule & Bells'),
+        l.t('Длительность урока, учебные дни, кабинет',
+            'Lesson duration, study days, room'),
         () => setState(() => _activeSection = _SettingsSection.schedule),
       ),
       (
         Icons.notifications_active_outlined,
-        'Уведомления о звонке',
-        'Предупреждение, звук, вибрация',
+        l.t('Уведомления о звонке', 'Bell Notifications'),
+        l.t('Предупреждение, звук, вибрация',
+            'Pre-bell alert, sound, vibration'),
         () => setState(() => _activeSection = _SettingsSection.notifications),
       ),
       (
         Icons.auto_awesome_outlined,
-        'ИИ-ассистент и чат',
-        'Провайдеры (OpenAI/Anthropic/Gemini), токены, чат',
+        l.t('ИИ-ассистент и чат', 'AI Assistant & Chat'),
+        l.t('Провайдеры (OpenAI/Anthropic/Gemini), токены, чат',
+            'Providers (OpenAI/Anthropic/Gemini), tokens, chat'),
         () => setState(() => _activeSection = _SettingsSection.ai),
       ),
       (
         Icons.storage_outlined,
-        'Профиль и данные',
-        'Имя, экспорт/импорт расписания, сброс',
+        l.t('Профиль и данные', 'Profile & Data'),
+        l.t('Имя, экспорт/импорт расписания, сброс',
+            'Name, export/import schedule, reset'),
         () => setState(() => _activeSection = _SettingsSection.data),
       ),
     ];
@@ -465,7 +477,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       key: const ValueKey('menu'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      children: items.map((item) {
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: GlassCard(
+            settings: ts,
+            palette: p,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.translate_rounded, color: p.accent, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.t('Язык интерфейса / Language',
+                            'Language / Язык интерфейса'),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: p.onBg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<AppLanguage>(
+                    segments: AppLanguage.values
+                        .map((lang) => ButtonSegment<AppLanguage>(
+                              value: lang,
+                              label: Text(lang.label),
+                            ))
+                        .toList(),
+                    selected: {s.language},
+                    onSelectionChanged: (sel) => widget.onUpdateSettings(
+                      s.copyWith(language: sel.first),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        ...items.map((item) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: GlassCard(
@@ -514,7 +573,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         );
-      }).toList(),
+      }),
+      ],
     );
   }
 
@@ -570,6 +630,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildFontsSection(ThemePalette p, ThemeSettings ts, AppSettings s) {
+    final l = s.l10n;
     final activeFamily = fontFamilyFor(ts);
     final activeFontName =
         ts.font == ThemeFontChoice.custom && ts.customFontName.isNotEmpty
@@ -589,7 +650,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Предпросмотр · $activeFontName',
+                l.t('Предпросмотр · $activeFontName',
+                    'Preview · $activeFontName'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -598,7 +660,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Алгебра · 08:30 – 09:15',
+                l.t('Алгебра · 08:30 – 09:15', 'Algebra · 08:30 – 09:15'),
                 style: TextStyle(
                   fontFamily: activeFamily,
                   fontSize: 20,
@@ -608,7 +670,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Съешь ещё этих мягких французских булок, да выпей чаю. 1234567890',
+                l.t(
+                  'Съешь ещё этих мягких французских булок, да выпей чаю. 1234567890',
+                  'The quick brown fox jumps over the lazy dog. 1234567890',
+                ),
                 style: TextStyle(
                   fontFamily: activeFamily,
                   fontSize: 13,
@@ -626,7 +691,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Встроенные шрифты',
+                l.t('Встроенные шрифты', 'Built-in fonts'),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -651,11 +716,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ChoiceChip(
                       label: Text(ts.customFontName.isNotEmpty
                           ? ts.customFontName
-                          : ThemeFontChoice.custom.label),
+                          : l.t('Свой (.ttf / .otf)', 'Custom (.ttf / .otf)')),
                       selected: ts.font == ThemeFontChoice.custom,
                       onSelected: (_) => widget.onUpdateSettings(
                         s.copyWith(
-                          themeSettings: ts.copyWith(font: ThemeFontChoice.custom),
+                          themeSettings:
+                              ts.copyWith(font: ThemeFontChoice.custom),
                         ),
                       ),
                     ),
@@ -663,7 +729,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Свой шрифт (.ttf / .otf)',
+                l.t('Свой шрифт (.ttf / .otf)', 'Custom font (.ttf / .otf)'),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -672,7 +738,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Выберите файл шрифта из памяти устройства — он сохранится в приложении и не зависит от выбранной темы.',
+                l.t(
+                  'Выберите файл шрифта из памяти устройства — он сохранится в приложении и не зависит от выбранной темы.',
+                  'Pick a font file from device storage — it is saved in the app and stays independent from the selected theme.',
+                ),
                 style: TextStyle(fontSize: 12, color: p.muted),
               ),
               const SizedBox(height: 10),
@@ -684,8 +753,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () => _pickCustomFont(s, ts),
                     icon: const Icon(Icons.upload_file_outlined),
                     label: Text(ts.customFontPath.isEmpty
-                        ? 'Загрузить .ttf / .otf'
-                        : 'Заменить шрифт'),
+                        ? l.t('Загрузить .ttf / .otf', 'Load .ttf / .otf')
+                        : l.t('Заменить шрифт', 'Replace font')),
                   ),
                   if (ts.customFontPath.isNotEmpty)
                     OutlinedButton.icon(
@@ -701,7 +770,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.delete_outline),
-                      label: const Text('Удалить свой'),
+                      label: Text(l.t('Удалить свой', 'Remove custom')),
                     ),
                 ],
               ),

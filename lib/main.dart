@@ -15,6 +15,7 @@ import 'screens/themes_screen.dart';
 import 'screens/tools_screen.dart';
 import 'screens/widgets_screen.dart';
 import 'services/storage_service.dart';
+import 'utils/app_l10n.dart';
 import 'utils/schedule_timer.dart';
 import 'utils/theme_helper.dart';
 import 'widgets/themed_background.dart';
@@ -115,8 +116,9 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
       }
       _messengerKey.currentState?.showSnackBar(
         SnackBar(
-          content:
-              Text('Через $leadMin мин: ${live.ringLabel} (${live.headline})'),
+          content: Text(_settings.l10n.t(
+              'Через $leadMin мин: ${live.ringLabel} (${live.headline})',
+              'In $leadMin min: ${live.ringLabel} (${live.headline})')),
           duration: const Duration(seconds: 4),
         ),
       );
@@ -267,6 +269,7 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
         final theme = buildAppTheme(settings, platformBrightness: platBright);
         final p = activePalette(settings, platformBrightness: platBright);
         final ts = settings.themeSettings;
+        final l = settings.l10n;
 
         return MaterialApp(
           navigatorKey: _navKey,
@@ -330,17 +333,17 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
                 actions: [
                   IconButton(
                     onPressed: _openThemes,
-                    tooltip: 'Темы',
+                    tooltip: l.t('Темы', 'Themes'),
                     icon: Icon(Icons.palette_outlined, color: p.onBg),
                   ),
                   IconButton(
                     onPressed: _openWidgets,
-                    tooltip: 'Виджеты',
+                    tooltip: l.t('Виджеты', 'Widgets'),
                     icon: Icon(Icons.widgets_outlined, color: p.onBg),
                   ),
                   IconButton(
                     onPressed: _openSettings,
-                    tooltip: 'Настройки',
+                    tooltip: l.t('Настройки', 'Settings'),
                     icon: Icon(Icons.settings_outlined, color: p.onBg),
                   ),
                 ],
@@ -397,31 +400,31 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
                 onDestinationSelected: (idx) =>
                     setState(() => _activeTab = TabId.values[idx]),
                 labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                destinations: const [
+                destinations: [
                   NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home),
-                    label: 'Главная',
+                    icon: const Icon(Icons.home_outlined),
+                    selectedIcon: const Icon(Icons.home),
+                    label: l.t('Главная', 'Home'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline),
-                    selectedIcon: Icon(Icons.chat_bubble),
-                    label: 'ИИ-Чат',
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    selectedIcon: const Icon(Icons.chat_bubble),
+                    label: l.t('ИИ-Чат', 'AI Chat'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.calendar_today_outlined),
-                    selectedIcon: Icon(Icons.calendar_today),
-                    label: 'Уроки',
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    selectedIcon: const Icon(Icons.calendar_today),
+                    label: l.t('Уроки', 'Schedule'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.sports_esports_outlined),
-                    selectedIcon: Icon(Icons.sports_esports),
-                    label: 'Игры',
+                    icon: const Icon(Icons.sports_esports_outlined),
+                    selectedIcon: const Icon(Icons.sports_esports),
+                    label: l.t('Игры', 'Games'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.calculate_outlined),
-                    selectedIcon: Icon(Icons.calculate),
-                    label: 'Формулы',
+                    icon: const Icon(Icons.calculate_outlined),
+                    selectedIcon: const Icon(Icons.calculate),
+                    label: l.t('Формулы', 'Formulas'),
                   ),
                 ],
               ),

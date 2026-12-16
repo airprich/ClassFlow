@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/classflow_models.dart';
 import '../models/theme_settings.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/pill_selector.dart';
@@ -49,6 +50,7 @@ class ThemesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = settings.themeSettings;
+    final l = settings.l10n;
     final pal = activePalette(settings,
         platformBrightness: MediaQuery.platformBrightnessOf(context));
 
@@ -58,7 +60,7 @@ class ThemesScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('Темы и оформление'),
+          title: Text(l.t('Темы и оформление', 'Themes & Appearance')),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -66,7 +68,7 @@ class ThemesScreen extends StatelessWidget {
             _LiveThemePreview(settings: s, palette: pal),
             const SizedBox(height: 16),
             Text(
-              'Готовые палитры',
+              l.t('Готовые палитры', 'Color Palettes'),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,

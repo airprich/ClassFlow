@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/classflow_models.dart';
 import '../models/theme_settings.dart';
 import '../theme/palettes.dart';
+import '../utils/app_l10n.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
@@ -53,20 +54,28 @@ class _WidgetsScreenState extends State<WidgetsScreen> {
           ) ??
           false;
       if (!mounted) return;
+      final l = widget.settings.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             supported
-                ? 'Запрос на добавление виджета ${_sizeLabels[_previewSizeIndex]} отправлен'
-                : 'Удерживайте рабочий стол Android → Виджеты → ClassFlow',
+                ? l.t(
+                    'Запрос на добавление виджета ${_sizeLabels[_previewSizeIndex]} отправлен',
+                    'Pin request sent for ${_sizeLabels[_previewSizeIndex]} widget')
+                : l.t(
+                    'Удерживайте рабочий стол Android → Виджеты → ClassFlow',
+                    'Long-press Android home screen → Widgets → ClassFlow'),
           ),
         ),
       );
     } catch (_) {
       if (!mounted) return;
+      final l = widget.settings.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Удерживайте рабочий стол Android → Виджеты → ClassFlow'),
+        SnackBar(
+          content: Text(l.t(
+              'Удерживайте рабочий стол Android → Виджеты → ClassFlow',
+              'Long-press Android home screen → Widgets → ClassFlow')),
         ),
       );
     }

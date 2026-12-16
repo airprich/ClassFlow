@@ -7,6 +7,14 @@ enum WeekdayKey { mon, tue, wed, thu, fri, sat }
 
 enum TextSizeOption { small, normal, large }
 
+enum AppLanguage {
+  ru('Русский'),
+  en('English');
+
+  final String label;
+  const AppLanguage(this.label);
+}
+
 enum ClockFormat { h24, h12 }
 
 enum TimerStyle { circle, bar }
@@ -153,6 +161,7 @@ class AppSettings {
   final String appTitle;
   final String nickname;
   final String appIconId;
+  final AppLanguage language;
 
   /// Legacy field used only for one-time migration into FlutterSecureStorage.
   final String legacyGeminiApiKey;
@@ -206,6 +215,7 @@ class AppSettings {
     this.appTitle = 'ClassFlow',
     this.nickname = '',
     this.appIconId = 'classic',
+    this.language = AppLanguage.ru,
     this.legacyGeminiApiKey = '',
   });
 
@@ -257,6 +267,7 @@ class AppSettings {
     String? appTitle,
     String? nickname,
     String? appIconId,
+    AppLanguage? language,
   }) {
     return AppSettings(
       themeSettings: themeSettings ?? this.themeSettings,
@@ -291,6 +302,7 @@ class AppSettings {
       appTitle: appTitle ?? this.appTitle,
       nickname: nickname ?? this.nickname,
       appIconId: appIconId ?? this.appIconId,
+      language: language ?? this.language,
     );
   }
 
@@ -328,6 +340,7 @@ class AppSettings {
         'appTitle': appTitle,
         'nickname': nickname,
         'appIconId': appIconId,
+        'language': language.name,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -412,6 +425,7 @@ class AppSettings {
       appTitle: (json['appTitle'] as String?) ?? defaults.appTitle,
       nickname: (json['nickname'] as String?) ?? defaults.nickname,
       appIconId: (json['appIconId'] as String?) ?? defaults.appIconId,
+      language: parseEnum(AppLanguage.values, json['language'] as String?, defaults.language),
       legacyGeminiApiKey: (json['geminiApiKey'] as String?) ?? '',
     );
   }
