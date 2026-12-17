@@ -7,7 +7,6 @@
     <application
         android:label="ClassFlow"
         android:name="${applicationName}"
-        android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher_classic">
         <activity
             android:name=".MainActivity"
