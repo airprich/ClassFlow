@@ -96,12 +96,19 @@ class AiProfile {
       (e) => e.name == pName,
       orElse: () => AiProviderType.openai,
     );
+    final rawModel = json['model'] as String? ?? '';
+    final id = json['id'] as String? ?? 'default';
+    final migratedModel = (id == 'default' &&
+            prov == AiProviderType.gemini &&
+            (rawModel.isEmpty || rawModel == 'gemini-2.5-flash'))
+        ? 'gemini-3.5-flash-lite'
+        : rawModel;
     return AiProfile(
-      id: json['id'] as String? ?? 'default',
+      id: id,
       name: json['name'] as String? ?? 'Профиль ИИ',
       provider: prov,
       baseUrl: (json['baseUrl'] as String?) ?? prov.defaultBaseUrl,
-      model: json['model'] as String? ?? '',
+      model: migratedModel,
     );
   }
 }
@@ -186,7 +193,7 @@ class AppSettings {
         name: 'Основной',
         provider: AiProviderType.gemini,
         baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
       ),
     ],
     this.activeAiProfileId = 'default',
