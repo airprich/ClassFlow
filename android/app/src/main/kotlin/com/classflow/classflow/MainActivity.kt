@@ -29,7 +29,10 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val channelName = "com.classflow.app/widgets"
     private val reqPickFont = 4401
+    private val reqSaveText = 4402
     private var pendingFontResult: MethodChannel.Result? = null
+    private var pendingSaveResult: MethodChannel.Result? = null
+    private var pendingSaveContent: String = ""
 
     private val iconAliases = mapOf(
         "classic" to "com.classflow.classflow.IconClassic",
@@ -101,6 +104,23 @@ class MainActivity : FlutterActivity() {
                         @Suppress("DEPRECATION")
                         startActivityForResult(intent, reqPickFont)
                     }
+                    "saveTextFile" -> {
+                        val fileName = call.argument<String>("fileName") ?: "classflow_chat.md"
+                        val content = call.argument<String>("content") ?: ""
+                        if (pendingSaveResult != null) {
+                            result.error("BUSY", "Сохранение уже открыто", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingSaveResult = result
+                        pendingSaveContent = content
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "text/markdown"
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, reqSaveText)
+                    }
                     "renderWidgetStyleArt" -> {
                         val styleId = call.argument<String>("style") ?: "neon"
                         val sizeKind = call.argument<String>("size") ?: "4x2"
@@ -148,6 +168,23 @@ class MainActivity : FlutterActivity() {
                 res.success(mapOf("path" to outFile.absolutePath, "name" to name))
             } catch (e: Exception) {
                 res.error("READ_ERR", e.message ?: "Ошибка чтения файла", null)
+            }
+        } else if (requestCode == reqSaveText) {
+            val res = pendingSaveResult ?: return
+            val content = pendingSaveContent
+            pendingSaveResult = null
+            pendingSaveContent = ""
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                res.success(false)
+                return
+            }
+            try {
+                contentResolver.openOutputStream(data.data!!)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+                res.success(true)
+            } catch (e: Exception) {
+                res.error("WRITE_ERR", e.message ?: "Ошибка записи файла", null)
             }
         }
     }

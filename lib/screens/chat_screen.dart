@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../models/classflow_models.dart';
@@ -10,6 +9,7 @@ import '../services/storage_service.dart';
 import '../theme/palettes.dart';
 import '../utils/app_l10n.dart';
 import '../utils/theme_helper.dart';
+import '../widgets/math_markdown.dart';
 
 class ChatScreen extends StatefulWidget {
   final AppSettings settings;
@@ -38,6 +38,7 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  static const _channel = MethodChannel('com.classflow.app/widgets');
   final _inputCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   final _picker = ImagePicker();
@@ -151,6 +152,147 @@ class _ChatScreenState extends State<ChatScreen> {
     _activeClient = null;
     setState(() => _loading = false);
     widget.onUpdateMessages([]);
+  }
+
+  String _buildExportText(AppL10n l) {
+    final buf = StringBuffer();
+    buf.writeln(l.t(
+      '# Контекст диалога из ClassFlow\nПродолжи помощь пользователю с учётом всей истории ниже:\n',
+      '# Chat context exported from ClassFlow\nContinue helping the user based on the conversation below:\n',
+      kk: '# ClassFlow чатынан экспортталған тарих\nТөмендегі сұхбат негізінде көмекті жалғастыр:\n',
+      uk: '# Історія діалогу з ClassFlow\nПродовж допомогу користувачеві з урахуванням історії нижче:\n',
+    ));
+    for (final m in widget.messages) {
+      if (m.role == ChatRole.error) continue;
+      final roleName = m.role == ChatRole.user
+          ? l.t('Пользователь', 'User', kk: 'Пайдаланушы', uk: 'Користувач')
+          : l.t('Ассистент', 'Assistant', kk: 'Көмекші', uk: 'Асистент');
+      buf.writeln('## $roleName');
+      if (m.image != null && m.image!.data.isNotEmpty) {
+        buf.writeln(l.t('[Прикреплено изображение]', '[Image attached]',
+            kk: '[Сурет тіркелген]', uk: '[Прикріплено зображення]'));
+      }
+      if (m.text.trim().isNotEmpty) {
+        buf.writeln(m.text.trim());
+      }
+      buf.writeln();
+    }
+    return buf.toString().trim();
+  }
+
+  Future<void> _showExportChatSheet() async {
+    final l = widget.settings.l10n;
+    final p = activePalette(widget.settings,
+        platformBrightness: MediaQuery.platformBrightnessOf(context));
+    if (widget.messages.isEmpty) return;
+    final exportText = _buildExportText(l);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.t(
+                  'Экспорт истории для другого ИИ',
+                  'Export chat for another AI',
+                  kk: 'Басқа ЖИ үшін чатты экспорттау',
+                  uk: 'Експорт історії для іншого ШІ',
+                ),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: p.onBg,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l.t(
+                  'Сохраните файл или скопируйте переписку, чтобы вставить в ChatGPT, Claude, DeepSeek или другой ИИ.',
+                  'Save a file or copy the conversation to paste into ChatGPT, Claude, DeepSeek, or another AI.',
+                  kk: 'ChatGPT, Claude немесе басқа ЖИ-ге қою үшін файлды сақтаңыз немесе мәтінді көшіріңіз.',
+                  uk: 'Збережіть файл або скопіюйте листування, щоб вставити в ChatGPT, Claude, DeepSeek чи інший ШІ.',
+                ),
+                style: TextStyle(fontSize: 12.5, color: p.muted),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.download_rounded, color: p.readableAccent),
+                title: Text(l.t(
+                  'Скачать файл (.md)',
+                  'Download file (.md)',
+                  kk: 'Файлды жүктеу (.md)',
+                  uk: 'Завантажити файл (.md)',
+                )),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    final saved = await _channel.invokeMethod<bool>(
+                          'saveTextFile',
+                          {
+                            'fileName':
+                                'classflow_chat_${DateTime.now().millisecondsSinceEpoch}.md',
+                            'content': exportText,
+                          },
+                        ) ??
+                        false;
+                    if (mounted && saved) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(l.t(
+                            'История чата сохранена',
+                            'Chat history saved',
+                            kk: 'Чат тарихы сақталды',
+                            uk: 'Історію чату збережено',
+                          )),
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('$e')),
+                      );
+                    }
+                  }
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.copy_all_rounded, color: p.readableAccent),
+                title: Text(l.t(
+                  'Скопировать промпт для другого ИИ',
+                  'Copy prompt for another AI',
+                  kk: 'Басқа ЖИ үшін промптты көшіру',
+                  uk: 'Скопіювати промпт для іншого ШІ',
+                )),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await Clipboard.setData(ClipboardData(text: exportText));
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(l.t(
+                          'История скопирована — вставьте в любой другой ИИ',
+                          'History copied — paste into any other AI',
+                          kk: 'Тарих көшірілді — кез келген басқа ЖИ-ге қойыңыз',
+                          uk: 'Історію скопійовано — вставте в будь-який інший ШІ',
+                        )),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _stopGeneration() {
@@ -361,12 +503,19 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                 ),
-              if (widget.messages.isNotEmpty)
+              if (widget.messages.isNotEmpty) ...[
+                IconButton(
+                  onPressed: _showExportChatSheet,
+                  tooltip: l.t('Скачать историю для ИИ', 'Export chat for AI',
+                      kk: 'Чатты жүктеу', uk: 'Експорт чату для ШІ'),
+                  icon: Icon(Icons.download_outlined, size: 19, color: p.muted),
+                ),
                 IconButton(
                   onPressed: _clearChat,
                   tooltip: l.t('Очистить чат', 'Clear chat'),
                   icon: Icon(Icons.delete_outline, size: 19, color: p.muted),
                 ),
+              ],
               IconButton(
                 onPressed: widget.onOpenSettings,
                 tooltip: l.t('Настройки ИИ', 'AI Settings'),
@@ -395,6 +544,12 @@ class _ChatScreenState extends State<ChatScreen> {
                     style: TextStyle(fontSize: 12.5, color: p.onBg),
                   ),
                 ),
+                if (widget.messages.isNotEmpty)
+                  TextButton(
+                    onPressed: _showExportChatSheet,
+                    child: Text(l.t('Скачать чат', 'Export',
+                        kk: 'Жүктеу', uk: 'Завантажити')),
+                  ),
                 TextButton(
                   onPressed: widget.onOpenSettings,
                   child: Text(l.t('Лимит', 'Limit', kk: 'Лимит', uk: 'Ліміт')),
@@ -639,17 +794,10 @@ class _ChatScreenState extends State<ChatScreen> {
                     color: const Color(0xFFEF4444), fontSize: fontSize - 0.5),
               )
             else
-              MarkdownBody(
+              MathMarkdownBody(
                 data: msg.text,
-                selectable: true,
-                styleSheet: MarkdownStyleSheet(
-                  p: TextStyle(color: p.onBg, fontSize: fontSize, height: 1.45),
-                  code: TextStyle(
-                    fontFamily: 'ClassFlowMono',
-                    backgroundColor: p.inset,
-                    color: p.readableAccent,
-                  ),
-                ),
+                palette: p,
+                fontSize: fontSize,
               ),
             if (!isUser && !_loading) ...[
               const SizedBox(height: 6),
