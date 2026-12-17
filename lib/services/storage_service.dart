@@ -71,10 +71,11 @@ class StorageService {
   AppSettings loadSettings() {
     try {
       final raw = _prefs.getString(kSettingsKey);
-      if (raw == null || raw.isEmpty) return const AppSettings();
-      return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (raw == null || raw.isEmpty) return const AppSettings().normalizeDailyUsage();
+      return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>)
+          .normalizeDailyUsage();
     } catch (_) {
-      return const AppSettings();
+      return const AppSettings().normalizeDailyUsage();
     }
   }
 

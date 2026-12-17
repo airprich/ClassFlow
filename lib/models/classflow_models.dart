@@ -259,6 +259,12 @@ class AppSettings {
     return copyWith(aiUsageDate: today, aiUsageCount: nextCount);
   }
 
+  AppSettings normalizeDailyUsage([DateTime? now]) {
+    final today = currentDateKey(now);
+    if (aiUsageDate == today) return this;
+    return copyWith(aiUsageDate: today, aiUsageCount: 0);
+  }
+
   AiProfile get activeAiProfile {
     for (final p in aiProfiles) {
       if (p.id == activeAiProfileId) return p;

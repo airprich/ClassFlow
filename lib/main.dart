@@ -95,6 +95,9 @@ class _ClassFlowAppState extends State<ClassFlowApp>
         _syncAndroidWidgets();
       }
       _lastSyncedPhaseKey = phaseKey;
+      if (_settings.aiUsageDate != AppSettings.currentDateKey(now)) {
+        _updateSettings(_settings.normalizeDailyUsage(now));
+      }
       setState(() => _now = now);
       _checkPreBellNotification(now);
     });
@@ -104,7 +107,11 @@ class _ClassFlowAppState extends State<ClassFlowApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      setState(() => _now = DateTime.now());
+      final now = DateTime.now();
+      if (_settings.aiUsageDate != AppSettings.currentDateKey(now)) {
+        _updateSettings(_settings.normalizeDailyUsage(now));
+      }
+      setState(() => _now = now);
       _syncAndroidWidgets();
     }
   }

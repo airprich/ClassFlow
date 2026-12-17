@@ -26,7 +26,11 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
+        create("release") {
+            storeFile = file("classflow-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "classflow2026"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "classflow"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "classflow2026"
             enableV1Signing = true
             enableV2Signing = true
         }
@@ -34,7 +38,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
