@@ -29,12 +29,24 @@ class TokenDetectionResult {
 }
 
 class AiService {
+  static const String defaultBuiltInToken =
+      String.fromEnvironment('GEMINI_API_KEY');
+
+  static String resolveEffectiveToken(AiProfile profile, String storedToken) {
+    final trimmed = storedToken.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    if (profile.provider == AiProviderType.gemini) {
+      return defaultBuiltInToken;
+    }
+    return '';
+  }
+
   static TokenDetectionResult detectFromToken(String token) {
     final t = token.trim();
     if (t.isEmpty) {
-      return const TokenDetectionResult(hint: 'Введите API-токен');
+      return const TokenDetectionResult(hint: 'Введите API-токен (или оставьте пустым для встроенного Gemini)');
     }
-    if (t.startsWith('AIza')) {
+    if (t.startsWith('AIza') || t.startsWith('AQ.')) {
       return TokenDetectionResult(
         provider: AiProviderType.gemini,
         suggestedBaseUrl: AiProviderType.gemini.defaultBaseUrl,
@@ -109,7 +121,7 @@ class AiService {
     required AiProfile profile,
     required String token,
   }) async {
-    final key = token.trim();
+    final key = resolveEffectiveToken(profile, token);
     final base = _cleanBaseUrl(profile);
 
     try {
@@ -220,7 +232,7 @@ class AiService {
     required int maxTokens,
     required bool streaming,
   }) async* {
-    final key = token.trim();
+    final key = resolveEffectiveToken(profile, token);
     final base = _cleanBaseUrl(profile);
     final model = profile.model.trim();
 
@@ -574,5 +586,122 @@ class AiService {
       return AiException(status, 'Выбранная модель не поддерживает изображения.\nОтправьте только текст или выберите мультимодальную модель.');
     }
     return AiException(status, 'Ошибка ИИ ($status): $rawMsg');
+  }
+
+  static Future<({Map<WeekdayKey, List<LessonItem>> byDay, String rawText})>
+      parseScheduleFromImage({
+    required AiProfile profile,
+    required String storedToken,
+    required ChatImageAttachment image,
+    required WeekdayKey fallbackDay,
+    required List<BellSlot> bells,
+  }) async {
+    final client = http.Client();
+    final buf = StringBuffer();
+    final prompt = '''
+Распознай школьное расписание уроков на изображении и верни ТОЛЬКО валидный JSON без markdown-обёртки и пояснений.
+Формат ответа строго такой:
+{
+  "days": {
+    "mon": [{"number": 1, "subject": "Алгебра", "room": "204", "startTime": "08:30", "endTime": "09:15"}],
+    "tue": [],
+    "wed": [],
+    "thu": [],
+    "fri": [],
+    "sat": []
+  }
+}
+Правила:
+- Ключи дней: mon, tue, wed, thu, fri, sat.
+- Если на фото только один день и его название не указано, помести все уроки в "${fallbackDay.name}".
+- Поля startTime и endTime в формате ЧЧ:ММ; если время не указано на фото, оставь "" (пустую строку).
+- Поле room (кабинет) оставь "", если не указано.
+- Исправляй очевидные опечатки и переносы в названиях предметов.
+''';
+    try {
+      await for (final chunk in streamChat(
+        client: client,
+        profile: profile,
+        token: storedToken,
+        history: [
+          ChatMessage(
+            id: 'sched-ocr',
+            role: ChatRole.user,
+            text: prompt,
+            image: image,
+            timestamp: DateTime.now().millisecondsSinceEpoch,
+          ),
+        ],
+        systemInstruction:
+            'You are a precise schedule extractor. Output valid JSON only.',
+        temperature: 0.1,
+        maxTokens: 2048,
+        streaming: false,
+      )) {
+        buf.write(chunk);
+      }
+    } finally {
+      client.close();
+    }
+
+    final raw = buf.toString().trim();
+    var jsonStr = raw;
+    final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```', caseSensitive: false)
+        .firstMatch(raw);
+    if (fence != null) {
+      jsonStr = (fence.group(1) ?? raw).trim();
+    } else {
+      final firstBrace = raw.indexOf('{');
+      final lastBrace = raw.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        jsonStr = raw.substring(firstBrace, lastBrace + 1);
+      }
+    }
+
+    final byDay = <WeekdayKey, List<LessonItem>>{
+      for (final d in WeekdayKey.values) d: <LessonItem>[],
+    };
+
+    try {
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final daysObj = (decoded['days'] is Map<String, dynamic>)
+          ? decoded['days'] as Map<String, dynamic>
+          : decoded;
+      for (final day in WeekdayKey.values) {
+        final arr = daysObj[day.name];
+        if (arr is! List) continue;
+        var idx = 0;
+        for (final entry in arr) {
+          if (entry is! Map<String, dynamic>) continue;
+          final subject = (entry['subject'] as String? ?? '').trim();
+          if (subject.isEmpty) continue;
+          idx++;
+          final numVal = (entry['number'] as num?)?.toInt() ?? idx;
+          final bellMatch = bells.where((b) => b.number == numVal).firstOrNull;
+          final startRaw = (entry['startTime'] as String? ?? '').trim();
+          final endRaw = (entry['endTime'] as String? ?? '').trim();
+          final room = (entry['room'] as String? ?? '').trim();
+          byDay[day]!.add(
+            LessonItem(
+              id: 'ai-${day.name}-${DateTime.now().millisecondsSinceEpoch}-$idx',
+              number: numVal,
+              startTime: startRaw.isNotEmpty
+                  ? startRaw
+                  : (bellMatch?.startTime ?? '08:30'),
+              endTime: endRaw.isNotEmpty
+                  ? endRaw
+                  : (bellMatch?.endTime ?? '09:15'),
+              subject: subject,
+              room: room,
+            ),
+          );
+        }
+        byDay[day]!.sort((a, b) => a.number.compareTo(b.number));
+      }
+    } catch (_) {
+      // Return empty map + rawText so the dialog can display raw response
+    }
+
+    return (byDay: byDay, rawText: raw);
   }
 }

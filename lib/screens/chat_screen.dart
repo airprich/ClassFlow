@@ -16,6 +16,7 @@ class ChatScreen extends StatefulWidget {
   final StorageService storage;
   final List<ChatMessage> messages;
   final ValueChanged<List<ChatMessage>> onUpdateMessages;
+  final ValueChanged<AppSettings> onUpdateSettings;
   final String initialPrompt;
   final VoidCallback onClearInitialPrompt;
   final VoidCallback onOpenSettings;
@@ -26,6 +27,7 @@ class ChatScreen extends StatefulWidget {
     required this.storage,
     required this.messages,
     required this.onUpdateMessages,
+    required this.onUpdateSettings,
     required this.initialPrompt,
     required this.onClearInitialPrompt,
     required this.onOpenSettings,
@@ -100,9 +102,10 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _checkToken() async {
     final profile = widget.settings.activeAiProfile;
     final token = await widget.storage.getToken(profile.id);
+    final effective = AiService.resolveEffectiveToken(profile, token);
     final isLocal = profile.baseUrl.trim().startsWith('http://');
     if (mounted) {
-      setState(() => _hasToken = token.trim().isNotEmpty || isLocal);
+      setState(() => _hasToken = effective.isNotEmpty || isLocal);
     }
   }
 
@@ -185,6 +188,23 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _inputCtrl.text.trim();
     if ((text.isEmpty && _attachment == null) || _loading) return;
 
+    if (widget.settings.isAiDailyLimitReached) {
+      final l = widget.settings.l10n;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l.t(
+            'Дневной лимит сообщений (${widget.settings.aiDailyLimit}) исчерпан. Измените лимит в Настройках ИИ.',
+            'Daily message limit (${widget.settings.aiDailyLimit}) reached. Adjust it in AI Settings.',
+            kk: 'Күндік хабарлама лимиті (${widget.settings.aiDailyLimit}) таусылды. Лимитті ЖИ баптауларында өзгертіңіз.',
+            uk: 'Денний ліміт повідомлень (${widget.settings.aiDailyLimit}) вичерпано. Змініть ліміт у Налаштуваннях ШІ.',
+          )),
+        ),
+      );
+      return;
+    }
+
+    widget.onUpdateSettings(widget.settings.incrementAiUsage());
+
     final userMsg = ChatMessage(
       id: 'u-${DateTime.now().millisecondsSinceEpoch}',
       role: ChatRole.user,
@@ -212,8 +232,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final profile = widget.settings.activeAiProfile;
     final token = await widget.storage.getToken(profile.id);
     if (mounted) {
+      final effective = AiService.resolveEffectiveToken(profile, token);
       final isLocal = profile.baseUrl.trim().startsWith('http://');
-      setState(() => _hasToken = token.trim().isNotEmpty || isLocal);
+      setState(() => _hasToken = effective.isNotEmpty || isLocal);
     }
 
     // Apply context length limit
@@ -319,6 +340,27 @@ class _ChatScreenState extends State<ChatScreen> {
                       color: p.muted),
                 ),
               ),
+              if (widget.settings.aiDailyLimit > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  margin: const EdgeInsets.only(right: 4),
+                  decoration: BoxDecoration(
+                    color: widget.settings.isAiDailyLimitReached
+                        ? Colors.redAccent.withValues(alpha: 0.18)
+                        : p.inset,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${widget.settings.usedAiToday}/${widget.settings.aiDailyLimit}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: widget.settings.isAiDailyLimitReached
+                          ? Colors.redAccent
+                          : p.muted,
+                    ),
+                  ),
+                ),
               if (widget.messages.isNotEmpty)
                 IconButton(
                   onPressed: _clearChat,
@@ -333,7 +375,34 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
         ),
-        if (!_hasToken)
+        if (widget.settings.isAiDailyLimitReached)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: Colors.redAccent.withValues(alpha: 0.14),
+            child: Row(
+              children: [
+                const Icon(Icons.lock_clock, size: 18, color: Colors.redAccent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.t(
+                      'Дневной лимит (${widget.settings.aiDailyLimit} сообщ.) исчерпан. Доступ вернётся завтра или после изменения лимита.',
+                      'Daily limit (${widget.settings.aiDailyLimit} msgs) reached. Access resets tomorrow or in AI Settings.',
+                      kk: 'Күндік лимит (${widget.settings.aiDailyLimit} хаб.) таусылды. Ертең немесе баптауда өзгертіңіз.',
+                      uk: 'Денний ліміт (${widget.settings.aiDailyLimit} повід.) вичерпано. Доступ відновиться завтра або в Налаштуваннях ШІ.',
+                    ),
+                    style: TextStyle(fontSize: 12.5, color: p.onBg),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.onOpenSettings,
+                  child: Text(l.t('Лимит', 'Limit', kk: 'Лимит', uk: 'Ліміт')),
+                ),
+              ],
+            ),
+          )
+        else if (!_hasToken)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

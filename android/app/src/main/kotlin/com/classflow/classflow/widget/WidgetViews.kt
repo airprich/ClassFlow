@@ -530,9 +530,13 @@ object WidgetViews {
     }
 
     private fun countdown(v: RemoteViews, id: Int, secondsLeft: Long) {
-        val left = secondsLeft.coerceAtLeast(0L)
+        if (secondsLeft <= 0L) {
+            v.setChronometerCountDown(id, true)
+            v.setChronometer(id, SystemClock.elapsedRealtime(), null, false)
+            return
+        }
         v.setChronometerCountDown(id, true)
-        v.setChronometer(id, SystemClock.elapsedRealtime() + left * 1000L, null, true)
+        v.setChronometer(id, SystemClock.elapsedRealtime() + secondsLeft * 1000L, null, true)
     }
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(

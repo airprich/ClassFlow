@@ -31,12 +31,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Download Tesseract OCR models (rus + eng)
-        run: |
-          mkdir -p android/app/src/main/assets/tessdata
-          curl -fsSL -o android/app/src/main/assets/tessdata/rus.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata
-          curl -fsSL -o android/app/src/main/assets/tessdata/eng.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata
-
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 

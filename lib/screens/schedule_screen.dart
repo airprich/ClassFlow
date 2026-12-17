@@ -1,30 +1,35 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../data/default_data.dart';
 import '../models/classflow_models.dart';
+import '../services/ai_service.dart';
+import '../services/storage_service.dart';
 import '../utils/app_l10n.dart';
-import '../utils/schedule_ocr_parser.dart';
 import '../utils/schedule_timer.dart';
 import '../utils/theme_helper.dart';
 import '../widgets/glass_card.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AppSettings settings;
+  final StorageService storage;
   final DateTime now;
   final WeeklySchedule schedule;
   final List<BellSlot> bells;
   final ValueChanged<WeeklySchedule> onUpdateSchedule;
   final ValueChanged<List<BellSlot>> onUpdateBells;
+  final ValueChanged<AppSettings> onUpdateSettings;
 
   const ScheduleScreen({
     super.key,
     required this.settings,
+    required this.storage,
     required this.now,
     required this.schedule,
     required this.bells,
     required this.onUpdateSchedule,
     required this.onUpdateBells,
+    required this.onUpdateSettings,
   });
 
   @override
@@ -32,7 +37,6 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  static const _channel = MethodChannel('com.classflow.app/widgets');
   final _picker = ImagePicker();
   late WeekdayKey _selectedDay;
   bool _ocrBusy = false;
@@ -176,7 +180,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _openBellsDialog() {
     final l = widget.settings.l10n;
-    final draft = widget.bells.map((b) => b.copyWith()).toList();
+    var draft = widget.bells.map((b) => b.copyWith()).toList();
+    var genNonce = 0;
     showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -200,22 +205,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           ),
                           Expanded(
                             child: TextFormField(
+                              key: ValueKey('bell-s-$genNonce-$i'),
                               initialValue: draft[i].startTime,
                               decoration: InputDecoration(
                                   isDense: true,
                                   labelText: l.t('Начало', 'Start')),
                               onChanged: (v) =>
-                                  draft[i] = draft[i].copyWith(startTime: v),
+                                  draft[i] = draft[i].copyWith(startTime: v.trim()),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: TextFormField(
+                              key: ValueKey('bell-e-$genNonce-$i'),
                               initialValue: draft[i].endTime,
                               decoration: InputDecoration(
                                   isDense: true, labelText: l.t('Конец', 'End')),
                               onChanged: (v) =>
-                                  draft[i] = draft[i].copyWith(endTime: v),
+                                  draft[i] = draft[i].copyWith(endTime: v.trim()),
                             ),
                           ),
                         ],
@@ -228,9 +235,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           actions: [
             TextButton(
               onPressed: () {
-                widget.onUpdateBells(
-                    generateBellsFromSettings(widget.settings));
-                Navigator.pop(ctx);
+                setLocal(() {
+                  draft = generateBellsFromSettings(widget.settings);
+                  genNonce++;
+                });
               },
               child: Text(l.t('Сгенерировать', 'Generate')),
             ),
@@ -242,6 +250,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onPressed: () {
                 widget.onUpdateBells(draft);
                 Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(l.t(
+                      'Звонки применены ко всем дням недели',
+                      'Bells applied to all weekdays',
+                      kk: 'Қоңыраулар аптаның барлық күндеріне қолданылды',
+                      uk: 'Дзвінки застосовано до всіх днів тижня',
+                    )),
+                  ),
+                );
               },
               child: Text(l.t('Сохранить', 'Save')),
             ),
@@ -262,6 +280,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Future<void> _scanScheduleFromPhoto() async {
     final l = widget.settings.l10n;
+    if (widget.settings.isAiDailyLimitReached) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l.t(
+            'Дневной лимит ИИ (${widget.settings.aiDailyLimit}) исчерпан.',
+            'Daily AI limit (${widget.settings.aiDailyLimit}) reached.',
+            kk: 'Күндік ЖИ лимиті (${widget.settings.aiDailyLimit}) таусылды.',
+            uk: 'Денний ліміт ШІ (${widget.settings.aiDailyLimit}) вичерпано.',
+          )),
+        ),
+      );
+      return;
+    }
     final src = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -287,38 +318,39 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     try {
       final file = await _picker.pickImage(
         source: src,
-        maxWidth: 2400,
-        maxHeight: 2400,
-        imageQuality: 95,
+        maxWidth: 1800,
+        maxHeight: 1800,
+        imageQuality: 88,
       );
       if (file == null) return;
 
       setState(() => _ocrBusy = true);
-      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'recognizeScheduleImage',
-        {'path': file.path},
+      final bytes = await file.readAsBytes();
+      final lower = file.name.toLowerCase();
+      final mime = lower.endsWith('.png')
+          ? 'image/png'
+          : lower.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+
+      final profile = widget.settings.activeAiProfile;
+      final storedToken = await widget.storage.getToken(profile.id);
+      widget.onUpdateSettings(widget.settings.incrementAiUsage());
+
+      final parsed = await AiService.parseScheduleFromImage(
+        profile: profile,
+        storedToken: storedToken,
+        image: ChatImageAttachment(
+          mimeType: mime,
+          data: base64Encode(bytes),
+        ),
+        fallbackDay: _selectedDay,
+        bells: widget.bells,
       );
       if (!mounted) return;
       setState(() => _ocrBusy = false);
 
-      final text = (raw?['text'] ?? '').toString();
-      final imgW = (raw?['imgW'] as num?)?.toInt() ?? 0;
-      final rawLines = (raw?['lines'] as List<dynamic>?) ?? const [];
-      final lines = rawLines
-          .whereType<Map<dynamic, dynamic>>()
-          .map(OcrTextLine.fromMap)
-          .toList();
-
-      final parsed = ScheduleOcrParser.parse(
-        rawText: text,
-        lines: lines,
-        imgW: imgW,
-        fallbackDay: _selectedDay,
-        bells: widget.bells,
-        lessonDurationMin: widget.settings.lessonDurationMin,
-      );
-
-      await _showOcrPreviewDialog(parsed);
+      await _showOcrPreviewDialog(parsed.byDay, parsed.rawText);
     } catch (e) {
       if (!mounted) return;
       setState(() => _ocrBusy = false);
@@ -331,10 +363,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
   }
 
-  Future<void> _showOcrPreviewDialog(ScheduleOcrResult parsed) async {
+  Future<void> _showOcrPreviewDialog(
+    Map<WeekdayKey, List<LessonItem>> byDay,
+    String rawText,
+  ) async {
     final l = widget.settings.l10n;
     final draft = <WeekdayKey, List<LessonItem>>{};
-    for (final e in parsed.byDay.entries) {
+    for (final e in byDay.entries) {
       draft[e.key] = List<LessonItem>.from(e.value);
     }
     var replaceDays = true;
@@ -444,9 +479,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                     if (showRaw)
                       SelectableText(
-                        parsed.rawText.trim().isEmpty
+                        rawText.trim().isEmpty
                             ? l.t('(пусто)', '(empty)')
-                            : parsed.rawText.trim(),
+                            : rawText.trim(),
                         style: const TextStyle(
                             fontSize: 11.5, fontFamily: 'monospace'),
                       ),
@@ -520,6 +555,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ..sort((a, b) => a.number.compareTo(b.number));
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: ClampingScrollPhysics(),
+      ),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         GlassCard(

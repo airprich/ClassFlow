@@ -165,6 +165,11 @@ class AppSettings {
   final String appIconId;
   final AppLanguage language;
 
+  // Дневной лимит ИИ
+  final int aiDailyLimit; // 0 = без лимита
+  final String aiUsageDate;
+  final int aiUsageCount;
+
   /// Legacy field used only for one-time migration into FlutterSecureStorage.
   final String legacyGeminiApiKey;
 
@@ -218,8 +223,30 @@ class AppSettings {
     this.nickname = '',
     this.appIconId = 'classic',
     this.language = AppLanguage.ru,
+    this.aiDailyLimit = 20,
+    this.aiUsageDate = '',
+    this.aiUsageCount = 0,
     this.legacyGeminiApiKey = '',
   });
+
+  static String currentDateKey([DateTime? now]) {
+    final d = now ?? DateTime.now();
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  int get usedAiToday => aiUsageDate == currentDateKey() ? aiUsageCount : 0;
+
+  bool get isAiDailyLimitReached =>
+      aiDailyLimit > 0 && usedAiToday >= aiDailyLimit;
+
+  AppSettings incrementAiUsage() {
+    final today = currentDateKey();
+    final nextCount = aiUsageDate == today ? aiUsageCount + 1 : 1;
+    return copyWith(aiUsageDate: today, aiUsageCount: nextCount);
+  }
 
   AiProfile get activeAiProfile {
     for (final p in aiProfiles) {
@@ -270,6 +297,9 @@ class AppSettings {
     String? nickname,
     String? appIconId,
     AppLanguage? language,
+    int? aiDailyLimit,
+    String? aiUsageDate,
+    int? aiUsageCount,
   }) {
     return AppSettings(
       themeSettings: themeSettings ?? this.themeSettings,
@@ -305,6 +335,9 @@ class AppSettings {
       nickname: nickname ?? this.nickname,
       appIconId: appIconId ?? this.appIconId,
       language: language ?? this.language,
+      aiDailyLimit: aiDailyLimit ?? this.aiDailyLimit,
+      aiUsageDate: aiUsageDate ?? this.aiUsageDate,
+      aiUsageCount: aiUsageCount ?? this.aiUsageCount,
     );
   }
 
@@ -343,6 +376,9 @@ class AppSettings {
         'nickname': nickname,
         'appIconId': appIconId,
         'language': language.name,
+        'aiDailyLimit': aiDailyLimit,
+        'aiUsageDate': aiUsageDate,
+        'aiUsageCount': aiUsageCount,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -428,6 +464,9 @@ class AppSettings {
       nickname: (json['nickname'] as String?) ?? defaults.nickname,
       appIconId: (json['appIconId'] as String?) ?? defaults.appIconId,
       language: parseEnum(AppLanguage.values, json['language'] as String?, defaults.language),
+      aiDailyLimit: ((json['aiDailyLimit'] as num?)?.toInt() ?? defaults.aiDailyLimit).clamp(0, 500),
+      aiUsageDate: (json['aiUsageDate'] as String?) ?? defaults.aiUsageDate,
+      aiUsageCount: ((json['aiUsageCount'] as num?)?.toInt() ?? defaults.aiUsageCount).clamp(0, 10000),
       legacyGeminiApiKey: (json['geminiApiKey'] as String?) ?? '',
     );
   }

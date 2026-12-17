@@ -50,7 +50,8 @@ class ClassFlowApp extends StatefulWidget {
   State<ClassFlowApp> createState() => _ClassFlowAppState();
 }
 
-class _ClassFlowAppState extends State<ClassFlowApp> {
+class _ClassFlowAppState extends State<ClassFlowApp>
+    with WidgetsBindingObserver {
   static const _widgetChannel = MethodChannel('com.classflow.app/widgets');
 
   late final ValueNotifier<AppSettings> _settingsNotifier;
@@ -64,6 +65,7 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
   String _lastBellAlertKey = '';
+  String _lastSyncedPhaseKey = '';
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
@@ -81,9 +83,18 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
         initial.chatSaveHistory ? widget.storage.loadChatHistory() : [];
     _favFormulas = widget.storage.loadFavoriteFormulas();
 
+    WidgetsBinding.instance.addObserver(this);
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final now = DateTime.now();
+      final live = computeLiveScheduleStatus(now, _schedule, _bells,
+          language: _settings.language);
+      final phaseKey =
+          '${live.kind.name}|${live.headline}|${live.currentLesson?.number}|${live.nextLesson?.number}';
+      if (_lastSyncedPhaseKey.isNotEmpty && _lastSyncedPhaseKey != phaseKey) {
+        _syncAndroidWidgets();
+      }
+      _lastSyncedPhaseKey = phaseKey;
       setState(() => _now = now);
       _checkPreBellNotification(now);
     });
@@ -91,7 +102,16 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _now = DateTime.now());
+      _syncAndroidWidgets();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _clockTimer?.cancel();
     _settingsNotifier.dispose();
     super.dispose();
@@ -179,8 +199,24 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
   }
 
   void _updateBells(List<BellSlot> next) {
-    setState(() => _bells = next);
+    final byNum = <int, BellSlot>{for (final b in next) b.number: b};
+    final updatedSchedule = <WeekdayKey, List<LessonItem>>{};
+    for (final entry in _schedule.entries) {
+      updatedSchedule[entry.key] = entry.value.map((lesson) {
+        final match = byNum[lesson.number];
+        if (match == null) return lesson;
+        return lesson.copyWith(
+          startTime: match.startTime,
+          endTime: match.endTime,
+        );
+      }).toList();
+    }
+    setState(() {
+      _bells = next;
+      _schedule = updatedSchedule;
+    });
     widget.storage.saveBells(next);
+    widget.storage.saveSchedule(updatedSchedule);
     _syncAndroidWidgets();
   }
 
@@ -382,6 +418,7 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
                         storage: widget.storage,
                         messages: _chatMessages,
                         onUpdateMessages: _updateMessages,
+                        onUpdateSettings: _updateSettings,
                         initialPrompt: _chatInitialPrompt,
                         onClearInitialPrompt: () =>
                             setState(() => _chatInitialPrompt = ''),
@@ -389,11 +426,13 @@ class _ClassFlowAppState extends State<ClassFlowApp> {
                       ),
                     TabId.schedule => ScheduleScreen(
                         settings: settings,
+                        storage: widget.storage,
                         now: _now,
                         schedule: _schedule,
                         bells: _bells,
                         onUpdateSchedule: _updateSchedule,
                         onUpdateBells: _updateBells,
+                        onUpdateSettings: _updateSettings,
                       ),
                     TabId.games => GamesScreen(
                         settings: settings,

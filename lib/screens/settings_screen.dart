@@ -1009,7 +1009,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             widget.onApplyBells(generateBellsFromSettings(s));
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text(l.t('Звонки пересчитаны', 'Bells recalculated'))),
+                  content: Text(l.t(
+                'Звонки применены ко всем дням недели',
+                'Bells applied to all weekdays',
+                kk: 'Қоңыраулар аптаның барлық күндеріне қолданылды',
+                uk: 'Дзвінки застосовано до всіх днів тижня',
+              ))),
             );
           },
           child: Text(l.t('Применить звонки к расписанию',
@@ -1113,7 +1118,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           decoration: InputDecoration(
             labelText: l.t('API-токен (хранится защищённо)',
                 'API token (stored securely)'),
-            hintText: 'AIza... / sk-... / gsk_...',
+            hintText: profile.provider == AiProviderType.gemini
+                ? l.t('Пусто = встроенный токен Gemini',
+                    'Empty = built-in Gemini token',
+                    kk: 'Бос = кіріктірілген Gemini токені',
+                    uk: 'Порожньо = вбудований токен Gemini')
+                : 'AIza... / sk-... / gsk_...',
             suffixIcon: IconButton(
               icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
               onPressed: () => setState(() => _obscureKey = !_obscureKey),
@@ -1121,6 +1131,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           onChanged: _onTokenChanged,
         ),
+        if (_tokenCtrl.text.trim().isEmpty &&
+            profile.provider == AiProviderType.gemini) ...[
+          const SizedBox(height: 6),
+          Text(
+            l.t(
+              'Используется встроенный токен Gemini. Чтобы подключить свою модель или другой сервис — введите свой токен и выберите провайдера.',
+              'Using built-in Gemini token. Enter your own token & provider to use a custom model.',
+              kk: 'Кіріктірілген Gemini токені қолданылуда. Өз моделіңіз үшін токеныңызды енгізіңіз.',
+              uk: 'Використовується вбудований токен Gemini. Для своєї моделі введіть власний токен.',
+            ),
+            style: TextStyle(fontSize: 11.5, color: p.muted),
+          ),
+        ],
         if (_detectHint != null) ...[
           const SizedBox(height: 6),
           Text(_detectHint!,
@@ -1263,6 +1286,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
           palette: p,
           onSelect: (v) =>
               widget.onUpdateSettings(s.copyWith(aiAddressStyle: v)),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _label(
+              p,
+              l.t('Дневной лимит сообщений', 'Daily message limit',
+                  kk: 'Күндік хабарлама лимиті', uk: 'Денний ліміт повідомлень'),
+            ),
+            Text(
+              s.aiDailyLimit == 0
+                  ? l.t('Без лимита', 'Unlimited',
+                      kk: 'Шексіз', uk: 'Без ліміту')
+                  : '${s.usedAiToday} / ${s.aiDailyLimit}',
+              style: TextStyle(
+                  fontWeight: FontWeight.w700, color: p.readableAccent),
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [10, 20, 50, 100, 0].map((lim) {
+            return ChoiceChip(
+              label: Text(
+                lim == 0
+                    ? l.t('Без лимита', 'Unlimited',
+                        kk: 'Шексіз', uk: 'Без ліміту')
+                    : '$lim',
+              ),
+              selected: s.aiDailyLimit == lim,
+              onSelected: (_) =>
+                  widget.onUpdateSettings(s.copyWith(aiDailyLimit: lim)),
+            );
+          }).toList(),
         ),
         const SizedBox(height: 12),
         FilledButton.tonalIcon(

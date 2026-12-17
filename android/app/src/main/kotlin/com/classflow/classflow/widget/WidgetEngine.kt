@@ -281,7 +281,12 @@ object WidgetEngine {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val safeTrigger = maxOf(triggerAtMs, System.currentTimeMillis() + 5000L)
+        val now = System.currentTimeMillis()
+        val safeTrigger = if (triggerAtMs > 0L) {
+            maxOf(triggerAtMs, now + 300L)
+        } else {
+            now + 15 * 60_000L
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pi)
@@ -292,6 +297,26 @@ object WidgetEngine {
             }
         } catch (_: SecurityException) {
             alarmManager.set(AlarmManager.RTC_WAKEUP, safeTrigger, pi)
+        }
+
+        // Also schedule a 60s refresh tick so progress bars and minute text stay fresh
+        val tickPi = PendingIntent.getBroadcast(
+            context,
+            102,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val nextMinute = now + 60_000L
+        if (safeTrigger > nextMinute + 2_000L) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, tickPi)
+                } else {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, nextMinute, tickPi)
+                }
+            } catch (_: Exception) {}
+        } else {
+            alarmManager.cancel(tickPi)
         }
     }
 
