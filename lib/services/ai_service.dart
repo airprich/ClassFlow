@@ -575,6 +575,13 @@ class AiService {
     } catch (_) {}
 
     final lower = rawMsg.toLowerCase();
+    if (lower.contains('user location is not supported') ||
+        lower.contains('location is not supported')) {
+      return const AiException(
+        400,
+        'Google Gemini недоступен в вашем регионе (ошибка 400).\nВключите VPN (США или Европа) либо укажите свой токен OpenRouter / Groq / DeepSeek в Настройках → ИИ-ассистент.',
+      );
+    }
     if (status == 401 || status == 403 || lower.contains('api key') || lower.contains('invalid_api_key')) {
       return AiException(status, 'Неверный или просроченный API-токен ($status).\nПроверьте токен в Настройках → ИИ-ассистент.');
     }

@@ -244,10 +244,14 @@ class AppSettings {
     return '$y-$m-$day';
   }
 
+  static const int kBuiltInDailyLimit = 20;
+
   int get usedAiToday => aiUsageDate == currentDateKey() ? aiUsageCount : 0;
 
-  bool get isAiDailyLimitReached =>
-      aiDailyLimit > 0 && usedAiToday >= aiDailyLimit;
+  bool get isAiDailyLimitReached => usedAiToday >= kBuiltInDailyLimit;
+
+  bool isAiDailyLimitReachedFor({required bool hasCustomToken}) =>
+      !hasCustomToken && usedAiToday >= kBuiltInDailyLimit;
 
   AppSettings incrementAiUsage() {
     final today = currentDateKey();

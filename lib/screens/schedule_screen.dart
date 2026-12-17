@@ -280,19 +280,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Future<void> _scanScheduleFromPhoto() async {
     final l = widget.settings.l10n;
-    if (widget.settings.isAiDailyLimitReached) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l.t(
-            'Дневной лимит ИИ (${widget.settings.aiDailyLimit}) исчерпан.',
-            'Daily AI limit (${widget.settings.aiDailyLimit}) reached.',
-            kk: 'Күндік ЖИ лимиті (${widget.settings.aiDailyLimit}) таусылды.',
-            uk: 'Денний ліміт ШІ (${widget.settings.aiDailyLimit}) вичерпано.',
-          )),
-        ),
-      );
+    final profile = widget.settings.activeAiProfile;
+    final storedToken = await widget.storage.getToken(profile.id);
+    final hasCustom = storedToken.trim().isNotEmpty ||
+        profile.baseUrl.trim().startsWith('http://');
+    if (widget.settings.isAiDailyLimitReachedFor(hasCustomToken: hasCustom)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l.t(
+              'Дневной лимит ИИ (20) исчерпан.',
+              'Daily AI limit (20) reached.',
+              kk: 'Күндік ЖИ лимиті (20) таусылды.',
+              uk: 'Денний ліміт ШІ (20) вичерпано.',
+            )),
+          ),
+        );
+      }
       return;
     }
+    if (!mounted) return;
     final src = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -333,9 +340,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ? 'image/webp'
               : 'image/jpeg';
 
-      final profile = widget.settings.activeAiProfile;
-      final storedToken = await widget.storage.getToken(profile.id);
-      widget.onUpdateSettings(widget.settings.incrementAiUsage());
+      if (!hasCustom) {
+        widget.onUpdateSettings(widget.settings.incrementAiUsage());
+      }
 
       final parsed = await AiService.parseScheduleFromImage(
         profile: profile,

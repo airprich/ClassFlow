@@ -45,6 +45,7 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatImageAttachment? _attachment;
   bool _loading = false;
   bool _hasToken = true;
+  bool _hasCustomToken = false;
   int _chatSessionId = 0;
   http.Client? _activeClient;
 
@@ -105,8 +106,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final token = await widget.storage.getToken(profile.id);
     final effective = AiService.resolveEffectiveToken(profile, token);
     final isLocal = profile.baseUrl.trim().startsWith('http://');
+    final isCustom = token.trim().isNotEmpty || isLocal;
     if (mounted) {
-      setState(() => _hasToken = effective.isNotEmpty || isLocal);
+      setState(() {
+        _hasToken = effective.isNotEmpty || isLocal;
+        _hasCustomToken = isCustom;
+      });
     }
   }
 
@@ -330,22 +335,34 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _inputCtrl.text.trim();
     if ((text.isEmpty && _attachment == null) || _loading) return;
 
-    if (widget.settings.isAiDailyLimitReached) {
+    final profile = widget.settings.activeAiProfile;
+    final storedToken = await widget.storage.getToken(profile.id);
+    final isLocal = profile.baseUrl.trim().startsWith('http://');
+    final hasCustom = storedToken.trim().isNotEmpty || isLocal;
+    if (mounted) {
+      setState(() => _hasCustomToken = hasCustom);
+    }
+
+    if (widget.settings.isAiDailyLimitReachedFor(hasCustomToken: hasCustom)) {
       final l = widget.settings.l10n;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l.t(
-            'Дневной лимит сообщений (${widget.settings.aiDailyLimit}) исчерпан. Измените лимит в Настройках ИИ.',
-            'Daily message limit (${widget.settings.aiDailyLimit}) reached. Adjust it in AI Settings.',
-            kk: 'Күндік хабарлама лимиті (${widget.settings.aiDailyLimit}) таусылды. Лимитті ЖИ баптауларында өзгертіңіз.',
-            uk: 'Денний ліміт повідомлень (${widget.settings.aiDailyLimit}) вичерпано. Змініть ліміт у Налаштуваннях ШІ.',
-          )),
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l.t(
+              'Дневной лимит (20 сообщ.) исчерпан. Вставьте свой ключ в Настройках или скачайте историю.',
+              'Daily limit (20 msgs) reached. Add your own key in Settings or export chat.',
+              kk: 'Күндік лимит (20 хаб.) таусылды. Баптауларда өз кілтіңізді енгізіңіз немесе тарихты жүктеңіз.',
+              uk: 'Денний ліміт (20 повід.) вичерпано. Вставте свій ключ у Налаштуваннях або завантажте історію.',
+            )),
+          ),
+        );
+      }
       return;
     }
 
-    widget.onUpdateSettings(widget.settings.incrementAiUsage());
+    if (!hasCustom) {
+      widget.onUpdateSettings(widget.settings.incrementAiUsage());
+    }
 
     final userMsg = ChatMessage(
       id: 'u-${DateTime.now().millisecondsSinceEpoch}',
@@ -376,7 +393,10 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) {
       final effective = AiService.resolveEffectiveToken(profile, token);
       final isLocal = profile.baseUrl.trim().startsWith('http://');
-      setState(() => _hasToken = effective.isNotEmpty || isLocal);
+      setState(() {
+        _hasToken = effective.isNotEmpty || isLocal;
+        _hasCustomToken = token.trim().isNotEmpty || isLocal;
+      });
     }
 
     // Apply context length limit
@@ -482,22 +502,24 @@ class _ChatScreenState extends State<ChatScreen> {
                       color: p.muted),
                 ),
               ),
-              if (widget.settings.aiDailyLimit > 0)
+              if (!_hasCustomToken)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   margin: const EdgeInsets.only(right: 4),
                   decoration: BoxDecoration(
-                    color: widget.settings.isAiDailyLimitReached
+                    color: widget.settings.isAiDailyLimitReachedFor(
+                            hasCustomToken: _hasCustomToken)
                         ? Colors.redAccent.withValues(alpha: 0.18)
                         : p.inset,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    '${widget.settings.usedAiToday}/${widget.settings.aiDailyLimit}',
+                    '${widget.settings.usedAiToday}/${AppSettings.kBuiltInDailyLimit}',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: widget.settings.isAiDailyLimitReached
+                      color: widget.settings.isAiDailyLimitReachedFor(
+                              hasCustomToken: _hasCustomToken)
                           ? Colors.redAccent
                           : p.muted,
                     ),
@@ -524,7 +546,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
         ),
-        if (widget.settings.isAiDailyLimitReached)
+        if (widget.settings.isAiDailyLimitReachedFor(hasCustomToken: _hasCustomToken))
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -536,10 +558,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 Expanded(
                   child: Text(
                     l.t(
-                      'Дневной лимит (${widget.settings.aiDailyLimit} сообщ.) исчерпан. Доступ вернётся завтра или после изменения лимита.',
-                      'Daily limit (${widget.settings.aiDailyLimit} msgs) reached. Access resets tomorrow or in AI Settings.',
-                      kk: 'Күндік лимит (${widget.settings.aiDailyLimit} хаб.) таусылды. Ертең немесе баптауда өзгертіңіз.',
-                      uk: 'Денний ліміт (${widget.settings.aiDailyLimit} повід.) вичерпано. Доступ відновиться завтра або в Налаштуваннях ШІ.',
+                      'Дневной лимит (20 сообщ.) исчерпан. Вставьте свой ключ в Настройках или скачайте историю.',
+                      'Daily limit (20 msgs) reached. Add your own key in Settings or export chat.',
+                      kk: 'Күндік лимит (20 хаб.) таусылды. Өз кілтіңізді енгізіңіз немесе тарихты жүктеңіз.',
+                      uk: 'Денний ліміт (20 повід.) вичерпано. Вставте свій ключ у Налаштуваннях або завантажте історію.',
                     ),
                     style: TextStyle(fontSize: 12.5, color: p.onBg),
                   ),
@@ -552,7 +574,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 TextButton(
                   onPressed: widget.onOpenSettings,
-                  child: Text(l.t('Лимит', 'Limit', kk: 'Лимит', uk: 'Ліміт')),
+                  child: Text(l.t('Свой ключ', 'Own key',
+                      kk: 'Өз кілті', uk: 'Свій ключ')),
                 ),
               ],
             ),

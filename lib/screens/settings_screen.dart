@@ -1297,32 +1297,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   kk: 'Күндік хабарлама лимиті', uk: 'Денний ліміт повідомлень'),
             ),
             Text(
-              s.aiDailyLimit == 0
-                  ? l.t('Без лимита', 'Unlimited',
-                      kk: 'Шексіз', uk: 'Без ліміту')
-                  : '${s.usedAiToday} / ${s.aiDailyLimit}',
+              _tokenCtrl.text.trim().isNotEmpty ||
+                      profile.baseUrl.trim().startsWith('http://')
+                  ? l.t('Без лимита (свой ключ)', 'Unlimited (custom key)',
+                      kk: 'Шексіз (өз кілті)', uk: 'Без ліміту (свій ключ)')
+                  : '${s.usedAiToday} / ${AppSettings.kBuiltInDailyLimit}',
               style: TextStyle(
                   fontWeight: FontWeight.w700, color: p.readableAccent),
             ),
           ],
         ),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [10, 20, 50, 100, 0].map((lim) {
-            return ChoiceChip(
-              label: Text(
-                lim == 0
-                    ? l.t('Без лимита', 'Unlimited',
-                        kk: 'Шексіз', uk: 'Без ліміту')
-                    : '$lim',
-              ),
-              selected: s.aiDailyLimit == lim,
-              onSelected: (_) =>
-                  widget.onUpdateSettings(s.copyWith(aiDailyLimit: lim)),
-            );
-          }).toList(),
-        ),
+        if (_tokenCtrl.text.trim().isEmpty &&
+            !profile.baseUrl.trim().startsWith('http://'))
+          Text(
+            l.t(
+              'Для встроенного ключа действует фиксированный лимит 20 сообщений в день. Чтобы снять его — вставьте свой API-токен выше.',
+              'Built-in key has a fixed 20 messages/day limit. Paste your own API token above to remove it.',
+              kk: 'Кіріктірілген кілтте күніне 20 хабарлама шектеуі бар. Оны алып тастау үшін жоғарыда өз токеніңізді енгізіңіз.',
+              uk: 'Для вбудованого ключа діє фіксований ліміт 20 повідомлень на день. Вставте власний API-токен вище, щоб зняти його.',
+            ),
+            style: TextStyle(fontSize: 11.5, color: p.muted),
+          ),
         const SizedBox(height: 12),
         FilledButton.tonalIcon(
           onPressed: _testingApi ? null : _testConnection,
