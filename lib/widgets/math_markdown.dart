@@ -46,6 +46,23 @@ class MathMarkdownBody extends StatelessWidget {
     return MarkdownBody(
       data: text,
       selectable: true,
+      // ignore: deprecated_member_use
+      imageBuilder: (Uri uri, String? title, String? alt) {
+        final scheme = uri.scheme.toLowerCase();
+        if (scheme != 'http' && scheme != 'https') {
+          return const SizedBox.shrink();
+        }
+        final altText = (alt ?? '').trim();
+        return Text(
+          altText.isEmpty
+              ? '[изображение скрыто]'
+              : '[изображение скрыто: $altText]',
+          style: TextStyle(color: palette.muted, fontSize: fontSize * 0.9),
+        );
+      },
+      onTapLink: (String text, String? href, String title) {
+        // Links are intentionally not opened automatically.
+      },
       styleSheet: MarkdownStyleSheet(
         p: TextStyle(color: palette.onBg, fontSize: fontSize, height: 1.45),
         listBullet: TextStyle(
@@ -231,11 +248,15 @@ class _MathExprWidget extends StatelessWidget {
       if (s.startsWith(r'\frac', i) || s.startsWith(r'\dfrac', i)) {
         final cmdLen = s.startsWith(r'\dfrac', i) ? 6 : 5;
         var pos = i + cmdLen;
-        while (pos < s.length && s[pos] == ' ') pos++;
+        while (pos < s.length && s[pos] == ' ') {
+          pos++;
+        }
         final numRes = _readBraced(s, pos);
         if (numRes != null) {
           var pos2 = numRes.next;
-          while (pos2 < s.length && s[pos2] == ' ') pos2++;
+          while (pos2 < s.length && s[pos2] == ' ') {
+            pos2++;
+          }
           final denRes = _readBraced(s, pos2);
           if (denRes != null) {
             if (i > textStart) {
