@@ -16,6 +16,9 @@ class StorageService {
   static const String kGamesMutedKey = 'classflow_games_muted_v1';
   static const String _kTokenPrefix = 'classflow_ai_token_';
 
+  /// Last token read/write error, if any, so the UI can report it.
+  String? lastTokenError;
+
   late final SharedPreferences _prefs;
   final FlutterSecureStorage _secure = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -45,21 +48,26 @@ class StorageService {
 
   Future<String> getToken(String profileId) async {
     try {
+      lastTokenError = null;
       return (await _secure.read(key: '$_kTokenPrefix$profileId')) ?? '';
     } catch (_) {
+      lastTokenError = 'Не удалось прочитать токен, введите его заново';
       return '';
     }
   }
 
   Future<void> saveToken(String profileId, String token) async {
     try {
+      lastTokenError = null;
       final t = token.trim();
       if (t.isEmpty) {
         await _secure.delete(key: '$_kTokenPrefix$profileId');
       } else {
         await _secure.write(key: '$_kTokenPrefix$profileId', value: t);
       }
-    } catch (_) {}
+    } catch (_) {
+      lastTokenError = 'Не удалось сохранить токен';
+    }
   }
 
   Future<void> deleteToken(String profileId) async {

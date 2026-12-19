@@ -23,8 +23,11 @@ import com.classflow.classflow.widget.WidgetUpdater
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.classflow.app/widgets"
@@ -33,6 +36,14 @@ class MainActivity : FlutterActivity() {
     private var pendingFontResult: MethodChannel.Result? = null
     private var pendingSaveResult: MethodChannel.Result? = null
     private var pendingSaveContent: String = ""
+
+    private val maxFontBytes = 10L * 1024L * 1024L
+    private val allowedFontMagic = setOf(
+        0x00010000,
+        0x4F54544F, // "OTTO"
+        0x74727565, // "true"
+        0x74746366  // "ttcf"
+    )
 
     private val iconAliases = mapOf(
         "classic" to "com.classflow.classflow.IconClassic",
@@ -160,10 +171,10 @@ class MainActivity : FlutterActivity() {
             }
             try {
                 val outFile = File(filesDir, "custom_user_font.ttf")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    outFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
+                val validationError = copyValidatedFont(uri, outFile)
+                if (validationError != null) {
+                    res.error("INVALID_FILE", validationError, null)
+                    return
                 }
                 res.success(mapOf("path" to outFile.absolutePath, "name" to name))
             } catch (e: Exception) {
@@ -186,6 +197,43 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 res.error("WRITE_ERR", e.message ?: "Ошибка записи файла", null)
             }
+        }
+    }
+
+    private fun copyValidatedFont(uri: Uri, outFile: File): String? {
+        val tempFile = File(outFile.parentFile, "${outFile.name}.tmp")
+        try {
+            val input = contentResolver.openInputStream(uri) ?: return "Не удалось открыть файл"
+            input.use { src ->
+                tempFile.outputStream().use { dst ->
+                    src.copyTo(dst)
+                }
+            }
+            if (tempFile.length() > maxFontBytes) {
+                tempFile.delete()
+                return "Файл шрифта превышает допустимый размер (10 МБ)"
+            }
+            DataInputStream(BufferedInputStream(FileInputStream(tempFile))).use { dis ->
+                val magic = try {
+                    dis.readInt()
+                } catch (_: Exception) {
+                    tempFile.delete()
+                    return "Файл шрифта повреждён"
+                }
+                if (magic !in allowedFontMagic) {
+                    tempFile.delete()
+                    return "Недопустимый формат файла шрифта"
+                }
+            }
+            if (outFile.exists()) outFile.delete()
+            if (!tempFile.renameTo(outFile)) {
+                tempFile.delete()
+                return "Не удалось сохранить файл шрифта"
+            }
+            return null
+        } catch (e: Exception) {
+            tempFile.delete()
+            return e.message ?: "Ошибка чтения файла"
         }
     }
 

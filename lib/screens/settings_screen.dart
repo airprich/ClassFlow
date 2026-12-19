@@ -97,9 +97,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _baseUrlCtrl.text = profile.baseUrl;
     _modelCtrl.text = profile.model;
     final token = await widget.storage.getToken(profile.id);
+    final tokenError = widget.storage.lastTokenError;
     if (mounted && _loadedProfileId == profile.id) {
       _tokenCtrl.text = token;
-      setState(() => _detectHint = null);
+      setState(() => _detectHint = tokenError);
     }
   }
 
@@ -115,6 +116,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _onTokenChanged(String value) async {
     final profile = widget.settings.activeAiProfile;
     await widget.storage.saveToken(profile.id, value);
+    if (widget.storage.lastTokenError != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.storage.lastTokenError!)),
+      );
+    }
     final det = AiService.detectFromToken(value);
     setState(() => _detectHint = det.hint);
     if (det.provider != null && !det.ambiguous) {
@@ -1118,12 +1124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           decoration: InputDecoration(
             labelText: l.t('API-токен (хранится защищённо)',
                 'API token (stored securely)'),
-            hintText: profile.provider == AiProviderType.gemini
-                ? l.t('Пусто = встроенный токен Gemini',
-                    'Empty = built-in Gemini token',
-                    kk: 'Бос = кіріктірілген Gemini токені',
-                    uk: 'Порожньо = вбудований токен Gemini')
-                : 'AIza... / sk-... / gsk_...',
+            hintText: 'AIza... / sk-... / gsk_...',
             suffixIcon: IconButton(
               icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
               onPressed: () => setState(() => _obscureKey = !_obscureKey),
@@ -1131,19 +1132,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           onChanged: _onTokenChanged,
         ),
-        if (_tokenCtrl.text.trim().isEmpty &&
-            profile.provider == AiProviderType.gemini) ...[
-          const SizedBox(height: 6),
-          Text(
-            l.t(
-              'Используется встроенный токен Gemini. Чтобы подключить свою модель или другой сервис — введите свой токен и выберите провайдера.',
-              'Using built-in Gemini token. Enter your own token & provider to use a custom model.',
-              kk: 'Кіріктірілген Gemini токені қолданылуда. Өз моделіңіз үшін токеныңызды енгізіңіз.',
-              uk: 'Використовується вбудований токен Gemini. Для своєї моделі введіть власний токен.',
-            ),
-            style: TextStyle(fontSize: 11.5, color: p.muted),
-          ),
-        ],
         if (_detectHint != null) ...[
           const SizedBox(height: 6),
           Text(_detectHint!,
@@ -1298,7 +1286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             Text(
               _tokenCtrl.text.trim().isNotEmpty ||
-                      profile.baseUrl.trim().startsWith('http://')
+                      AiService.isLocalBaseUrl(profile.baseUrl)
                   ? l.t('Без лимита (свой ключ)', 'Unlimited (custom key)',
                       kk: 'Шексіз (өз кілті)', uk: 'Без ліміту (свій ключ)')
                   : '${s.usedAiToday} / ${AppSettings.kBuiltInDailyLimit}',
@@ -1307,17 +1295,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
-        if (_tokenCtrl.text.trim().isEmpty &&
-            !profile.baseUrl.trim().startsWith('http://'))
-          Text(
-            l.t(
-              'Для встроенного ключа действует фиксированный лимит 20 сообщений в день. Чтобы снять его — вставьте свой API-токен выше.',
-              'Built-in key has a fixed 20 messages/day limit. Paste your own API token above to remove it.',
-              kk: 'Кіріктірілген кілтте күніне 20 хабарлама шектеуі бар. Оны алып тастау үшін жоғарыда өз токеніңізді енгізіңіз.',
-              uk: 'Для вбудованого ключа діє фіксований ліміт 20 повідомлень на день. Вставте власний API-токен вище, щоб зняти його.',
-            ),
-            style: TextStyle(fontSize: 11.5, color: p.muted),
+        Text(
+          l.t(
+            'Лимит хранится на устройстве и защищает только от случайного перерасхода.',
+            'The limit is stored on the device and only guards against accidental overspending.',
           ),
+          style: TextStyle(fontSize: 11.5, color: p.muted),
+        ),
         const SizedBox(height: 12),
         FilledButton.tonalIcon(
           onPressed: _testingApi ? null : _testConnection,

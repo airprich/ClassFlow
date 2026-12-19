@@ -172,7 +172,9 @@ class AppSettings {
   final String appIconId;
   final AppLanguage language;
 
-  // Дневной лимит ИИ
+  // Дневной лимит ИИ.
+  // Лимит хранится на устройстве и защищает только от случайного перерасхода,
+  // а не от злоупотреблений.
   final int aiDailyLimit; // 0 = без лимита
   final String aiUsageDate;
   final int aiUsageCount;

@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "com.classflow.classflow"
-        minSdk = 23
+        minSdk = flutter.minSdkVersion
         targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -26,19 +26,39 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("classflow-release.jks")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "classflow2026"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "classflow"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "classflow2026"
-            enableV1Signing = true
-            enableV2Signing = true
+        val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+        val keyAliasEnv = System.getenv("KEY_ALIAS")
+        val keyPasswordEnv = System.getenv("KEY_PASSWORD")
+        if (!keystorePassword.isNullOrEmpty() &&
+            !keyAliasEnv.isNullOrEmpty() &&
+            !keyPasswordEnv.isNullOrEmpty()
+        ) {
+            create("release") {
+                val keystorePath = System.getenv("KEYSTORE_PATH")
+                storeFile = file(
+                    if (keystorePath.isNullOrBlank()) "classflow-release.jks" else keystorePath
+                )
+                storePassword = keystorePassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+                enableV1Signing = true
+                enableV2Signing = true
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Use the release keystore only when its secrets are available.
+            // Otherwise local builds fall back to the debug signature.
+            val releaseSigning = signingConfigs.findByName("release")
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 

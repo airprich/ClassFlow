@@ -104,9 +104,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _checkToken() async {
     final profile = widget.settings.activeAiProfile;
     final token = await widget.storage.getToken(profile.id);
-    final effective = AiService.resolveEffectiveToken(profile, token);
-    final isLocal = profile.baseUrl.trim().startsWith('http://');
-    final isCustom = token.trim().isNotEmpty || isLocal;
+    final effective = token.trim();
+    final isLocal = AiService.isLocalBaseUrl(profile.baseUrl);
+    final isCustom = effective.isNotEmpty || isLocal;
     if (mounted) {
       setState(() {
         _hasToken = effective.isNotEmpty || isLocal;
@@ -391,11 +391,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final profile = widget.settings.activeAiProfile;
     final token = await widget.storage.getToken(profile.id);
     if (mounted) {
-      final effective = AiService.resolveEffectiveToken(profile, token);
-      final isLocal = profile.baseUrl.trim().startsWith('http://');
+      final effective = token.trim();
+      final isLocal = AiService.isLocalBaseUrl(profile.baseUrl);
       setState(() {
         _hasToken = effective.isNotEmpty || isLocal;
-        _hasCustomToken = token.trim().isNotEmpty || isLocal;
+        _hasCustomToken = effective.isNotEmpty || isLocal;
       });
     }
 

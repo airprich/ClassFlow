@@ -29,22 +29,28 @@ class TokenDetectionResult {
 }
 
 class AiService {
-  static const String defaultBuiltInToken =
-      String.fromEnvironment('GEMINI_API_KEY');
-
-  static String resolveEffectiveToken(AiProfile profile, String storedToken) {
-    final trimmed = storedToken.trim();
-    if (trimmed.isNotEmpty) return trimmed;
-    if (profile.provider == AiProviderType.gemini) {
-      return defaultBuiltInToken;
-    }
-    return '';
+  /// Only local addresses are allowed over plain HTTP.
+  /// Everything else must use HTTPS so the API token is never sent in clear text.
+  static bool isLocalBaseUrl(String baseUrl) {
+    final raw = baseUrl.trim();
+    if (!raw.startsWith('http://')) return false;
+    final host = Uri.tryParse(raw)?.host.toLowerCase() ?? '';
+    if (host == 'localhost' || host == '127.0.0.1') return true;
+    final match = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$')
+        .firstMatch(host);
+    if (match == null) return false;
+    final a = int.parse(match.group(1)!);
+    final b = int.parse(match.group(2)!);
+    if (a == 10) return true;
+    if (a == 192 && b == 168) return true;
+    if (a == 172 && b >= 16 && b <= 31) return true;
+    return false;
   }
 
   static TokenDetectionResult detectFromToken(String token) {
     final t = token.trim();
     if (t.isEmpty) {
-      return const TokenDetectionResult(hint: 'Введите API-токен (или оставьте пустым для встроенного Gemini)');
+      return const TokenDetectionResult(hint: 'Введите API-токен.');
     }
     if (t.startsWith('AIza') || t.startsWith('AQ.')) {
       return TokenDetectionResult(
@@ -123,14 +129,16 @@ class AiService {
     required AiProfile profile,
     required String token,
   }) async {
-    final key = resolveEffectiveToken(profile, token);
+    final key = token.trim();
     final base = _cleanBaseUrl(profile);
 
     try {
       if (profile.provider == AiProviderType.gemini) {
         if (key.isEmpty) throw const AiException(401, 'Введите API-токен.');
-        final uri = Uri.parse('$base/models?key=${Uri.encodeQueryComponent(key)}');
-        final res = await http.get(uri).timeout(const Duration(seconds: 20));
+        final uri = Uri.parse('$base/models');
+        final res = await http
+            .get(uri, headers: {'x-goog-api-key': key})
+            .timeout(const Duration(seconds: 20));
         if (res.statusCode < 200 || res.statusCode >= 300) {
           throw _mapError(res.statusCode, res.body, profile.model);
         }
@@ -234,7 +242,7 @@ class AiService {
     required int maxTokens,
     required bool streaming,
   }) async* {
-    final key = resolveEffectiveToken(profile, token);
+    final key = token.trim();
     final base = _cleanBaseUrl(profile);
     final model = profile.model.trim();
 
@@ -242,8 +250,12 @@ class AiService {
       throw const AiException(400, 'Модель не выбрана. Укажите модель в настройках ИИ.');
     }
 
-    // Require key unless local OpenAI-compatible server (http://localhost / 192.168 / 10.0)
-    final isLocal = base.startsWith('http://');
+    final isLocal = isLocalBaseUrl(base);
+    if (base.startsWith('http://') && !isLocal) {
+      throw const AiException(400, 'Для внешних серверов нужен HTTPS');
+    }
+
+    // A key is only optional for a local OpenAI-compatible server.
     if (key.isEmpty && !(profile.provider == AiProviderType.openai && isLocal)) {
       throw const AiException(
         401,
@@ -310,10 +322,8 @@ class AiService {
     required bool streaming,
   }) async* {
     final cleanModel = model.replaceFirst(RegExp(r'^models/'), '');
-    final endpoint = streaming ? 'streamGenerateContent?alt=sse&' : 'generateContent?';
-    final uri = Uri.parse(
-      '$base/models/$cleanModel:${endpoint}key=${Uri.encodeQueryComponent(key)}',
-    );
+    final endpoint = streaming ? 'streamGenerateContent?alt=sse' : 'generateContent';
+    final uri = Uri.parse('$base/models/$cleanModel:$endpoint');
 
     final contents = history.map((msg) {
       final parts = <Map<String, dynamic>>[];
@@ -341,7 +351,14 @@ class AiService {
 
     if (!streaming) {
       final res = await client
-          .post(uri, headers: {'Content-Type': 'application/json'}, body: body)
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': key,
+            },
+            body: body,
+          )
           .timeout(const Duration(seconds: 60));
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw _mapError(res.statusCode, res.body, cleanModel);
@@ -354,6 +371,7 @@ class AiService {
 
     final req = http.Request('POST', uri)
       ..headers['Content-Type'] = 'application/json'
+      ..headers['x-goog-api-key'] = key
       ..body = body;
     final streamed = await client.send(req).timeout(const Duration(seconds: 60));
     if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
